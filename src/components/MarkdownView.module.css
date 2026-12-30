@@ -1,0 +1,61 @@
+.markdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
+.empty {
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 0.92rem;
+}
+
+.h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-block-start: 0.25rem;
+}
+
+.h3 {
+  font-size: 1.08rem;
+  font-weight: 600;
+  margin-block-start: 0.25rem;
+}
+
+.h4 {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.paragraph {
+  color: var(--text-primary);
+}
+
+.list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.quote {
+  margin: 0;
+  padding-inline-start: 0.875rem;
+  border-inline-start: 3px solid var(--color-accent);
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.inlineCode {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
