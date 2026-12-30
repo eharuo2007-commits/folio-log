@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   BOOK_FORMATS,
   BOOK_STATUSES,
@@ -17,6 +17,11 @@ import {
   createUuid,
   validateBookInput,
 } from '../services/bookDomain';
+import {
+  isValidCoverImageValue,
+  processCoverImageFile,
+} from '../services/coverImageService';
+import { BookCover } from './BookCover';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MarkdownView } from './MarkdownView';
 import styles from './BookEditorView.module.css';
@@ -43,6 +48,7 @@ interface FormState {
   endDate: string;
   review: string;
   quotes: BookQuote[];
+  coverImage: string;
 }
 
 function bookToFormState(book: Book | null): FormState {
@@ -59,6 +65,7 @@ function bookToFormState(book: Book | null): FormState {
       endDate: '',
       review: '',
       quotes: [],
+      coverImage: '',
     };
   }
 
@@ -74,6 +81,7 @@ function bookToFormState(book: Book | null): FormState {
     endDate: book.endDate ?? '',
     review: book.review,
     quotes: book.quotes.map((q) => ({ ...q })),
+    coverImage: book.coverImage ?? '',
   };
 }
 
@@ -108,6 +116,9 @@ export function BookEditorView({
   const [quoteNote, setQuoteNote] = useState<string>('');
   const [quoteFormError, setQuoteFormError] = useState<string | null>(null);
 
+  const [isProcessingCover, setIsProcessingCover] = useState<boolean>(false);
+  const [coverFeedback, setCoverFeedback] = useState<string | null>(null);
+
   useEffect(() => {
     setForm(bookToFormState(book));
     setErrors({});
@@ -115,6 +126,8 @@ export function BookEditorView({
     setQuotePage('');
     setQuoteNote('');
     setQuoteFormError(null);
+    setIsProcessingCover(false);
+    setCoverFeedback(null);
   }, [book]);
 
   const toDraft = (state: FormState): BookDraft => {
@@ -132,6 +145,7 @@ export function BookEditorView({
       endDate: state.endDate,
       review: state.review,
       quotes: state.quotes,
+      coverImage: state.coverImage,
     };
   };
 
@@ -230,6 +244,40 @@ export function BookEditorView({
       quotes: prev.quotes.filter((q) => q.id !== quoteId),
     }));
   };
+
+  const handleCoverFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+
+    setIsProcessingCover(true);
+    setCoverFeedback(null);
+    clearFieldError('coverImage');
+
+    try {
+      const dataUrl = await processCoverImageFile(file);
+      setForm((prev) => ({ ...prev, coverImage: dataUrl }));
+      setCoverFeedback('Imagem comprimida e pronta para salvar offline.');
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Não foi possível processar a imagem.';
+      setErrors((prev) => ({ ...prev, coverImage: message }));
+    } finally {
+      setIsProcessingCover(false);
+    }
+  };
+
+  const handleRemoveCover = () => {
+    setForm((prev) => ({ ...prev, coverImage: '' }));
+    setCoverFeedback(null);
+    clearFieldError('coverImage');
+  };
+
+  const isLocalCoverDataUrl =
+    form.coverImage.startsWith('data:image/') && isValidCoverImageValue(form.coverImage);
+  const coverUrlInputValue = isLocalCoverDataUrl ? '' : form.coverImage;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -481,6 +529,98 @@ export function BookEditorView({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset className={styles.fieldset}>
+          <legend className={styles.legend}>Capa do livro (opcional)</legend>
+          <div className={styles.coverLayout}>
+            <BookCover src={form.coverImage} title={form.title} variant="preview" />
+
+            <div className={styles.coverControls}>
+              <div className={styles.field}>
+                <label htmlFor={`${baseId}-coverFile`} className={styles.label}>
+                  Enviar imagem local (JPG, PNG ou WebP)
+                </label>
+                <input
+                  id={`${baseId}-coverFile`}
+                  name="coverFile"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={isProcessingCover}
+                  onChange={(e) => void handleCoverFileChange(e)}
+                  className={styles.fileInput}
+                />
+                <span className={styles.hint}>
+                  Redimensionada automaticamente (máx. 360×540 px) para funcionar offline e caber
+                  no backup JSON.
+                </span>
+              </div>
+
+              <div className={styles.field}>
+                <label htmlFor={`${baseId}-coverUrl`} className={styles.label}>
+                  Ou colar URL externa (https://)
+                </label>
+                <input
+                  id={`${baseId}-coverUrl`}
+                  name="coverImage"
+                  type="url"
+                  value={coverUrlInputValue}
+                  onChange={(e) => {
+                    setForm((prev) => ({ ...prev, coverImage: e.target.value }));
+                    setCoverFeedback(null);
+                    clearFieldError('coverImage');
+                  }}
+                  onBlur={() => {
+                    if (!isLocalCoverDataUrl) {
+                      handleFieldBlur('coverImage');
+                    }
+                  }}
+                  aria-invalid={Boolean(errors.coverImage)}
+                  aria-describedby={errors.coverImage ? `${baseId}-cover-err` : undefined}
+                  placeholder={
+                    isLocalCoverDataUrl
+                      ? 'Imagem local salva offline (cole um link para substituir)'
+                      : 'https://exemplo.com/capa.jpg'
+                  }
+                  className={styles.input}
+                />
+              </div>
+
+              {isProcessingCover && (
+                <p role="status" className={styles.hint}>
+                  Processando e comprimindo imagem...
+                </p>
+              )}
+
+              {coverFeedback && !errors.coverImage && (
+                <p role="status" className={styles.coverSuccess}>
+                  {coverFeedback}
+                </p>
+              )}
+
+              {isLocalCoverDataUrl && !coverFeedback && !errors.coverImage && (
+                <p className={styles.hint}>Imagem local carregada (salva offline no dispositivo).</p>
+              )}
+
+              {errors.coverImage && (
+                <span id={`${baseId}-cover-err`} className={styles.errorText}>
+                  {errors.coverImage}
+                </span>
+              )}
+
+              {form.coverImage.trim().length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveCover}
+                    className={styles.removeCoverBtn}
+                  >
+                    Remover capa
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </fieldset>

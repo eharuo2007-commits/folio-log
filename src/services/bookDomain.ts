@@ -11,6 +11,7 @@ import {
   type BookValidationErrors,
   type BookValidationResult,
 } from '../types/book';
+import { isValidCoverImageValue } from './coverImageService';
 
 const ISO_DATE_PREFIX_REGEX = /^\d{4}-\d{2}-\d{2}(?:T.*)?$/;
 
@@ -132,6 +133,12 @@ export function validateBookInput(draft: BookDraft): BookValidationResult {
     }
   }
 
+  const coverTrimmed = draft.coverImage?.trim() ?? '';
+  if (coverTrimmed.length > 0 && !isValidCoverImageValue(coverTrimmed)) {
+    errors.coverImage =
+      'A capa deve ser uma imagem local válida (JPG/PNG/WebP até ~250 KB) ou uma URL https://.';
+  }
+
   return {
     valid: Object.keys(errors).length === 0,
     errors,
@@ -198,6 +205,11 @@ export function buildBookEntity(draft: BookDraft, nowIso: string = new Date().to
   const endTrimmed = draft.endDate?.trim() ?? '';
   if (endTrimmed.length > 0) {
     book.endDate = endTrimmed;
+  }
+
+  const coverTrimmed = draft.coverImage?.trim() ?? '';
+  if (coverTrimmed.length > 0) {
+    book.coverImage = coverTrimmed;
   }
 
   return book;

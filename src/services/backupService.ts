@@ -130,6 +130,16 @@ function parseBookItem(raw: unknown, index: number): { ok: true; book: Book } | 
     }
   }
 
+  let coverImage: string | undefined;
+  if (raw.coverImage !== undefined && raw.coverImage !== null) {
+    if (typeof raw.coverImage !== 'string') {
+      return { ok: false, error: `${label}: campo "coverImage" deve ser texto.` };
+    }
+    if (raw.coverImage.trim().length > 0) {
+      coverImage = raw.coverImage.trim();
+    }
+  }
+
   const validation = validateBookInput({
     id: raw.id,
     title: raw.title,
@@ -143,6 +153,7 @@ function parseBookItem(raw: unknown, index: number): { ok: true; book: Book } | 
     endDate,
     review: raw.review,
     quotes: parsedQuotes,
+    coverImage,
   });
 
   if (!validation.valid) {
@@ -171,6 +182,9 @@ function parseBookItem(raw: unknown, index: number): { ok: true; book: Book } | 
   }
   if (endDate !== undefined) {
     book.endDate = endDate;
+  }
+  if (coverImage !== undefined) {
+    book.coverImage = coverImage;
   }
 
   return { ok: true, book };

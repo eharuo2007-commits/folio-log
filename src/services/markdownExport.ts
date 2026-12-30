@@ -1,5 +1,6 @@
 import { FORMAT_LABELS, STATUS_LABELS, type Book } from '../types/book';
 import { calculateProgressPercent } from './bookDomain';
+import { isExternalHttpsUrl } from './coverImageService';
 
 function escapeYamlDoubleQuoted(value: string): string {
   const escaped = value
@@ -54,6 +55,9 @@ export function generateBookMarkdown(book: Book): string {
   }
   if (book.endDate !== undefined && book.endDate.trim().length > 0) {
     frontmatterLines.push(`end_date: ${book.endDate.trim()}`);
+  }
+  if (book.coverImage !== undefined && isExternalHttpsUrl(book.coverImage)) {
+    frontmatterLines.push(`cover: ${escapeYamlDoubleQuoted(book.coverImage.trim())}`);
   }
 
   frontmatterLines.push(

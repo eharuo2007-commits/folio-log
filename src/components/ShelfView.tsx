@@ -9,6 +9,7 @@ import {
   type BookStatus,
 } from '../types/book';
 import { calculateProgressPercent, filterBooks } from '../services/bookDomain';
+import { BookCover } from './BookCover';
 import styles from './ShelfView.module.css';
 
 export interface ShelfViewProps {
@@ -207,31 +208,44 @@ export function ShelfView({
 
             return (
               <article key={book.id} className={styles.bookCard}>
-                <div className={styles.cardTop}>
-                  <div className={styles.badges}>
-                    <span className={`${styles.statusBadge} ${STATUS_BADGE_CLASS[book.status]}`}>
-                      {STATUS_LABELS[book.status]}
-                    </span>
-                    <span className={styles.formatBadge}>{FORMAT_LABELS[book.format]}</span>
-                  </div>
-                  {book.rating !== undefined && (
-                    <span className={styles.ratingBadge} aria-label={`Nota ${book.rating} de 5`}>
-                      ★ {book.rating}/5
-                    </span>
-                  )}
-                </div>
+                <div className={styles.cardMain}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectBook(book.id)}
+                    className={styles.coverButton}
+                    aria-label={`Abrir ficha de ${book.title}`}
+                  >
+                    <BookCover src={book.coverImage} title={book.title} variant="shelf" />
+                  </button>
 
-                <div className={styles.cardHeading}>
-                  <h2 className={styles.bookTitle}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectBook(book.id)}
-                      className={styles.titleLink}
-                    >
-                      {book.title}
-                    </button>
-                  </h2>
-                  <p className={styles.bookAuthor}>{book.author}</p>
+                  <div className={styles.cardDetails}>
+                    <div className={styles.cardTop}>
+                      <div className={styles.badges}>
+                        <span className={`${styles.statusBadge} ${STATUS_BADGE_CLASS[book.status]}`}>
+                          {STATUS_LABELS[book.status]}
+                        </span>
+                        <span className={styles.formatBadge}>{FORMAT_LABELS[book.format]}</span>
+                      </div>
+                      {book.rating !== undefined && (
+                        <span className={styles.ratingBadge} aria-label={`Nota ${book.rating} de 5`}>
+                          ★ {book.rating}/5
+                        </span>
+                      )}
+                    </div>
+
+                    <div className={styles.cardHeading}>
+                      <h2 className={styles.bookTitle}>
+                        <button
+                          type="button"
+                          onClick={() => onSelectBook(book.id)}
+                          className={styles.titleLink}
+                        >
+                          {book.title}
+                        </button>
+                      </h2>
+                      <p className={styles.bookAuthor}>{book.author}</p>
+                    </div>
+                  </div>
                 </div>
 
                 <div className={styles.progressBlock}>

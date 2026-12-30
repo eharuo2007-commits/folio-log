@@ -26,6 +26,7 @@ export interface Book {
   endDate?: string;
   review: string;
   quotes: BookQuote[];
+  coverImage?: string;
   updatedAt: string;
 }
 
@@ -42,6 +43,7 @@ export interface BookDraft {
   endDate?: string;
   review: string;
   quotes: BookQuote[];
+  coverImage?: string;
 }
 
 export type BookFieldKey =
@@ -54,7 +56,8 @@ export type BookFieldKey =
   | 'rating'
   | 'startDate'
   | 'endDate'
-  | 'quotes';
+  | 'quotes'
+  | 'coverImage';
 
 export type BookValidationErrors = Partial<Record<BookFieldKey, string>>;
 

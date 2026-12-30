@@ -8,6 +8,7 @@ import {
 } from './bookDomain';
 import { generateBookMarkdown, toMarkdownFilename } from './markdownExport';
 import { parseAndValidateLibraryBackup, serializeLibraryBackup } from './backupService';
+import { isValidCoverImageValue, MAX_COVER_DATA_URL_LENGTH } from './coverImageService';
 
 const baseValidDraft: BookDraft = {
   id: '8a1c0204-8b10-4b4e-b922-1c29f9d60001',
@@ -212,5 +213,76 @@ describe('filterBooks & backupService', () => {
     });
     const invalidResult = parseAndValidateLibraryBackup(corrupted);
     expect(invalidResult.ok).toBe(false);
+  });
+});
+
+describe('coverImageService & integração', () => {
+  const sampleWebpDataUrl = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  const sampleHttpsUrl = 'https://exemplo.com/capas/mao-esquerda.jpg';
+
+  it('valida Data URLs seguras, URLs https e rejeita svg, javascript, http e excesso de tamanho', () => {
+    expect(isValidCoverImageValue(sampleWebpDataUrl)).toBe(true);
+    expect(isValidCoverImageValue('data:image/jpeg;base64,/9j/4AAQSkZJRg==')).toBe(true);
+    expect(isValidCoverImageValue('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
+    expect(isValidCoverImageValue(sampleHttpsUrl)).toBe(true);
+
+    expect(isValidCoverImageValue('')).toBe(false);
+    expect(isValidCoverImageValue('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=')).toBe(false);
+    expect(isValidCoverImageValue('data:image/webp;base64,')).toBe(false);
+    expect(isValidCoverImageValue('javascript:alert(1)')).toBe(false);
+    expect(isValidCoverImageValue('http://exemplo.com/capa.jpg')).toBe(false);
+
+    const oversized = `data:image/jpeg;base64,${'A'.repeat(MAX_COVER_DATA_URL_LENGTH)}`;
+    expect(isValidCoverImageValue(oversized)).toBe(false);
+  });
+
+  it('valida coverImage no rascunho e mantém retrocompatibilidade no backup JSON', () => {
+    const invalidDraft = validateBookInput({
+      ...baseValidDraft,
+      coverImage: 'javascript:alert(1)',
+    });
+    expect(invalidDraft.valid).toBe(false);
+    expect(invalidDraft.errors.coverImage).toBeDefined();
+
+    const withCover = buildBookEntity(
+      { ...baseValidDraft, coverImage: sampleWebpDataUrl },
+      '2026-12-30T17:30:00.000Z',
+    );
+    const parsedWithCover = parseAndValidateLibraryBackup(serializeLibraryBackup([withCover]));
+    expect(parsedWithCover.ok).toBe(true);
+    if (parsedWithCover.ok) {
+      expect(parsedWithCover.books[0].coverImage).toBe(sampleWebpDataUrl);
+    }
+
+    const legacyBook = buildBookEntity(baseValidDraft, '2026-12-30T17:30:00.000Z');
+    const parsedLegacy = parseAndValidateLibraryBackup(serializeLibraryBackup([legacyBook]));
+    expect(parsedLegacy.ok).toBe(true);
+    if (parsedLegacy.ok) {
+      expect(parsedLegacy.books[0].coverImage).toBeUndefined();
+    }
+
+    const invalidBackup = parseAndValidateLibraryBackup(
+      JSON.stringify({
+        books: [{ ...legacyBook, coverImage: 'data:image/svg+xml;base64,PHN2Zz4=' }],
+      }),
+    );
+    expect(invalidBackup.ok).toBe(false);
+  });
+
+  it('exporta cover no frontmatter YAML apenas para URL externa https:// e omite Data URL base64', () => {
+    const bookWithUrl = buildBookEntity(
+      { ...baseValidDraft, coverImage: sampleHttpsUrl },
+      '2026-12-30T17:35:00.000Z',
+    );
+    const mdWithUrl = generateBookMarkdown(bookWithUrl);
+    expect(mdWithUrl).toContain(`cover: "${sampleHttpsUrl}"`);
+
+    const bookWithDataUrl = buildBookEntity(
+      { ...baseValidDraft, coverImage: sampleWebpDataUrl },
+      '2026-12-30T17:35:00.000Z',
+    );
+    const mdWithDataUrl = generateBookMarkdown(bookWithDataUrl);
+    expect(mdWithDataUrl).not.toContain('cover:');
+    expect(mdWithDataUrl).not.toContain('data:image/');
   });
 });
