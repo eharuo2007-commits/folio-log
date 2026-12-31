@@ -1,0 +1,47 @@
+name: Release Windows (Tauri)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build .exe / .msi (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Executar testes e typecheck
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build dos instaladores Windows (NSIS e MSI)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Folio Log v__VERSION__'
+          releaseBody: 'Release automática gerada via GitHub Actions.'
+          releaseDraft: true
+          prerelease: false
