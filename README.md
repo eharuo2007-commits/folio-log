@@ -57,6 +57,24 @@ npm run build
 npm run preview
 ```
 
+### Versão Desktop no Windows (Tauri / `.exe`)
+
+Pré-requisitos (além do Node.js): **Rust** (`rustup`), **Microsoft C++ Build Tools** (Visual Studio Build Tools com carga "Desktop development with C++") e **WebView2** (já presente no Windows 10/11).
+
+```powershell
+# Rodar em janela desktop durante desenvolvimento
+npm run desktop:dev
+
+# Gerar executável (.exe) e instaladores Windows (.exe NSIS / .msi)
+npm run desktop:build
+```
+
+Saída gerada após o build:
+- Executável direto: `src-tauri/target/release/folio-log.exe`
+- Instaladores: `src-tauri/target/release/bundle/nsis/` e `src-tauri/target/release/bundle/msi/`
+
+> **Nota:** o IndexedDB do app desktop é separado do navegador. Use **Backup & Obsidian → Baixar backup `.json`** para migrar seus livros.
+
 ---
 
 ## Como Rodar os Testes e Checagem de Tipos
