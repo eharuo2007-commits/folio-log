@@ -3,9 +3,11 @@ import type { Book, BookDraft } from './types/book';
 import {
   deleteBookById,
   importBooksToLibrary,
+  importClippingsGroups,
   loadSampleBooks,
   saveBook,
   updateBookProgress,
+  type ClippingsImportPlanItem,
   type ImportMode,
 } from './db/bookRepository';
 import { serializeLibraryBackup } from './services/backupService';
@@ -116,6 +118,28 @@ export function App() {
         ? `Biblioteca substituída por ${summary.imported} livro(s).`
         : `Mesclagem concluída (${summary.imported} atualizado(s), ${summary.total} no total).`,
     );
+    setActiveTab('shelf');
+  };
+
+  const handleImportClippings = async (
+    items: readonly ClippingsImportPlanItem[],
+    expandTotalPages: boolean,
+  ): Promise<void> => {
+    const summary = await importClippingsGroups(items, { expandTotalPages });
+    const parts: string[] = [`${summary.addedQuotes} citação(ões) importada(s)`];
+    if (summary.createdBooks > 0) {
+      parts.push(`${summary.createdBooks} livro(s) criado(s)`);
+    }
+    if (summary.updatedBooks > 0) {
+      parts.push(`${summary.updatedBooks} livro(s) atualizado(s)`);
+    }
+    if (summary.skippedDuplicates > 0) {
+      parts.push(`${summary.skippedDuplicates} duplicata(s) ignorada(s)`);
+    }
+    if (summary.preservedPagesInNote > 0) {
+      parts.push(`${summary.preservedPagesInNote} pág. salva(s) na nota`);
+    }
+    notify(`${parts.join(' · ')}.`);
     setActiveTab('shelf');
   };
 
@@ -234,6 +258,7 @@ export function App() {
             books={books}
             onExportJsonBackup={handleExportJsonBackup}
             onImportBooks={handleImportBooks}
+            onImportClippings={handleImportClippings}
             onExportBookMarkdown={handleExportBookMarkdown}
             onLoadSamples={handleLoadSamples}
           />

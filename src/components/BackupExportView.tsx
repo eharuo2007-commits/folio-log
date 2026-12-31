@@ -1,7 +1,19 @@
 import { useId, useState, type ChangeEvent } from 'react';
-import { FORMAT_LABELS, STATUS_LABELS, type Book } from '../types/book';
-import type { ImportMode } from '../db/bookRepository';
+import {
+  BOOK_FORMATS,
+  FORMAT_LABELS,
+  STATUS_LABELS,
+  type Book,
+  type BookFormat,
+} from '../types/book';
+import type { ClippingsImportPlanItem, ImportMode } from '../db/bookRepository';
 import { parseAndValidateLibraryBackup } from '../services/backupService';
+import {
+  findMatchingBook,
+  parseClippingsFile,
+  type ClippingsFormat,
+  type ParsedClippingsBookGroup,
+} from '../services/clippingsService';
 import { generateBookMarkdown, toMarkdownFilename } from '../services/markdownExport';
 import { ConfirmDialog } from './ConfirmDialog';
 import styles from './BackupExportView.module.css';
@@ -10,6 +22,10 @@ export interface BackupExportViewProps {
   books: readonly Book[];
   onExportJsonBackup: () => void;
   onImportBooks: (books: readonly Book[], mode: ImportMode) => Promise<void>;
+  onImportClippings: (
+    items: readonly ClippingsImportPlanItem[],
+    expandTotalPages: boolean,
+  ) => Promise<void>;
   onExportBookMarkdown: (book: Book) => void;
   onLoadSamples: () => Promise<void>;
 }
@@ -20,18 +36,39 @@ interface StagedBackup {
   exportedAt?: string;
 }
 
+interface StagedClippingRow {
+  group: ParsedClippingsBookGroup;
+  selected: boolean;
+  targetBookId: string; // '__NEW__' ou id existente
+  newBookFormat: BookFormat;
+}
+
+interface StagedClippings {
+  filename: string;
+  format: ClippingsFormat;
+  rows: StagedClippingRow[];
+}
+
 export function BackupExportView({
   books,
   onExportJsonBackup,
   onImportBooks,
+  onImportClippings,
   onExportBookMarkdown,
   onLoadSamples,
 }: BackupExportViewProps) {
   const fileInputId = useId();
+  const clippingsInputId = useId();
   const [stagedBackup, setStagedBackup] = useState<StagedBackup | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState<boolean>(false);
+
+  const [stagedClippings, setStagedClippings] = useState<StagedClippings | null>(null);
+  const [clippingsError, setClippingsError] = useState<string | null>(null);
+  const [isImportingClippings, setIsImportingClippings] = useState<boolean>(false);
+  const [expandTotalPages, setExpandTotalPages] = useState<boolean>(false);
+
   const [previewBookId, setPreviewBookId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -89,6 +126,92 @@ export function BackupExportView({
       }, 2000);
     }
   };
+
+  const handleClippingsFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+
+    setClippingsError(null);
+    setStagedClippings(null);
+
+    try {
+      const rawText = await file.text();
+      const parsed = parseClippingsFile(rawText);
+      if (!parsed.ok) {
+        setClippingsError(parsed.error);
+        return;
+      }
+
+      const defaultFormat: BookFormat =
+        parsed.format === 'MARKDOWN_NOTES' ? 'XTEINK' : 'KINDLE';
+
+      const rows: StagedClippingRow[] = parsed.groups.map((group) => {
+        const matched = findMatchingBook(group, books);
+        return {
+          group,
+          selected: true,
+          targetBookId: matched ? matched.id : '__NEW__',
+          newBookFormat: defaultFormat,
+        };
+      });
+
+      setStagedClippings({
+        filename: file.name,
+        format: parsed.format,
+        rows,
+      });
+    } catch {
+      setClippingsError('Não foi possível ler o arquivo de destaques selecionado.');
+    }
+  };
+
+  const updateClippingsRow = (
+    groupKey: string,
+    patch: Partial<Pick<StagedClippingRow, 'selected' | 'targetBookId' | 'newBookFormat'>>,
+  ) => {
+    setStagedClippings((prev) => {
+      if (!prev) {
+        return null;
+      }
+      return {
+        ...prev,
+        rows: prev.rows.map((row) =>
+          row.group.key === groupKey ? { ...row, ...patch } : row,
+        ),
+      };
+    });
+  };
+
+  const handleConfirmClippingsImport = async () => {
+    if (!stagedClippings || isImportingClippings) {
+      return;
+    }
+    const selectedRows = stagedClippings.rows.filter((row) => row.selected);
+    if (selectedRows.length === 0) {
+      return;
+    }
+
+    const plan: ClippingsImportPlanItem[] = selectedRows.map((row) => ({
+      group: row.group,
+      targetBookId: row.targetBookId === '__NEW__' ? null : row.targetBookId,
+      newBookFormat: row.newBookFormat,
+    }));
+
+    setIsImportingClippings(true);
+    try {
+      await onImportClippings(plan, expandTotalPages);
+      setStagedClippings(null);
+      setExpandTotalPages(false);
+    } finally {
+      setIsImportingClippings(false);
+    }
+  };
+
+  const selectedClippingsCount =
+    stagedClippings?.rows.filter((row) => row.selected).length ?? 0;
 
   const previewBook = books.find((b) => b.id === previewBookId) ?? null;
 
@@ -184,6 +307,159 @@ export function BackupExportView({
                   type="button"
                   disabled={isImporting}
                   onClick={() => setStagedBackup(null)}
+                  className={styles.ghostBtn}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className={styles.card} aria-labelledby="clippings-import-heading">
+        <div className={styles.cardHeader}>
+          <div>
+            <h2 id="clippings-import-heading" className={styles.cardTitle}>
+              Importar Destaques do E-reader (My Clippings / Markdown)
+            </h2>
+            <p className={styles.cardSubtitle}>
+              Aceita arquivos <code>My Clippings.txt</code> (blocos com <code>==========</code>,
+              múltiplos livros e capítulos) e exportações <code>.md</code> (
+              <code># Título</code>, <code>## Capítulo</code>, <code>### Page N @ data</code> e
+              notas após <code>---</code>). Citações duplicadas são ignoradas automaticamente.
+            </p>
+          </div>
+        </div>
+
+        <div className={styles.importBox}>
+          <label htmlFor={clippingsInputId} className={styles.fileLabel}>
+            Selecionar arquivo de destaques (.txt ou .md)
+          </label>
+          <input
+            id={clippingsInputId}
+            name="clippingsFile"
+            type="file"
+            accept=".txt,.md,text/plain,text/markdown"
+            onChange={(e) => void handleClippingsFileChange(e)}
+            className={styles.fileInput}
+          />
+          <p className={styles.hint}>
+            Os livros encontrados serão agrupados para você revisar o destino antes de salvar.
+          </p>
+
+          {clippingsError && (
+            <div role="alert" className={styles.alertError}>
+              <strong>Não foi possível importar:</strong> {clippingsError}
+            </div>
+          )}
+
+          {stagedClippings && (
+            <div
+              className={styles.stagedBox}
+              role="region"
+              aria-label="Destaques detectados prontos para importar"
+            >
+              <div className={styles.stagedHeader}>
+                <strong>{stagedClippings.filename}</strong>
+                <span className={styles.stagedBadge}>
+                  {stagedClippings.format === 'CLIPPINGS_TXT'
+                    ? 'My Clippings (.txt)'
+                    : 'Markdown de e-reader (.md)'}{' '}
+                  · {stagedClippings.rows.length} livro(s)
+                </span>
+              </div>
+
+              <ul className={styles.clippingsList}>
+                {stagedClippings.rows.map((row) => (
+                  <li key={row.group.key} className={styles.clippingsRow}>
+                    <label className={styles.clippingsCheck}>
+                      <input
+                        type="checkbox"
+                        checked={row.selected}
+                        onChange={(e) =>
+                          updateClippingsRow(row.group.key, { selected: e.target.checked })
+                        }
+                      />
+                      <span className={styles.clippingsInfo}>
+                        <strong>{row.group.title}</strong>
+                        <span>
+                          {row.group.author} · {row.group.entries.length}{' '}
+                          {row.group.entries.length === 1 ? 'destaque' : 'destaques'}
+                          {row.group.maxPage > 0 ? ` · máx. pág. ${row.group.maxPage}` : ''}
+                        </span>
+                      </span>
+                    </label>
+
+                    <div className={styles.clippingsControls}>
+                      <select
+                        aria-label={`Destino para ${row.group.title}`}
+                        value={row.targetBookId}
+                        disabled={!row.selected}
+                        onChange={(e) =>
+                          updateClippingsRow(row.group.key, { targetBookId: e.target.value })
+                        }
+                        className={styles.compactSelect}
+                      >
+                        <option value="__NEW__">+ Criar novo livro na estante</option>
+                        {books.map((book) => (
+                          <option key={book.id} value={book.id}>
+                            Mesclar em: {book.title}
+                          </option>
+                        ))}
+                      </select>
+
+                      {row.targetBookId === '__NEW__' && (
+                        <select
+                          aria-label={`Formato do novo livro ${row.group.title}`}
+                          value={row.newBookFormat}
+                          disabled={!row.selected}
+                          onChange={(e) =>
+                            updateClippingsRow(row.group.key, {
+                              newBookFormat: e.target.value as BookFormat,
+                            })
+                          }
+                          className={styles.compactSelect}
+                        >
+                          {BOOK_FORMATS.map((fmt) => (
+                            <option key={fmt} value={fmt}>
+                              {FORMAT_LABELS[fmt]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              <label className={styles.optionCheckbox}>
+                <input
+                  type="checkbox"
+                  checked={expandTotalPages}
+                  onChange={(e) => setExpandTotalPages(e.target.checked)}
+                />
+                <span>
+                  Ajustar total de páginas automaticamente se alguma citação ultrapassar o limite
+                  do livro existente (caso contrário, a página original é preservada na nota).
+                </span>
+              </label>
+
+              <div className={styles.stagedActions}>
+                <button
+                  type="button"
+                  disabled={isImportingClippings || selectedClippingsCount === 0}
+                  onClick={() => void handleConfirmClippingsImport()}
+                  className={styles.primaryBtn}
+                >
+                  {isImportingClippings
+                    ? 'Importando...'
+                    : `Importar destaques (${selectedClippingsCount})`}
+                </button>
+                <button
+                  type="button"
+                  disabled={isImportingClippings}
+                  onClick={() => setStagedClippings(null)}
                   className={styles.ghostBtn}
                 >
                   Cancelar

@@ -90,11 +90,17 @@ npm run test:watch
 npm run typecheck
 ```
 
-Os testes unitários em `src/services/bookDomain.test.ts` cobrem:
+Os testes unitários em `src/services/bookDomain.test.ts` e `src/services/clippingsService.test.ts` cobrem:
 - Cálculo e proteção de limites da porcentagem de progresso (`calculateProgressPercent`);
 - Validação de invariantes de domínio (`currentPage <= totalPages`, obrigatoriedade de título/autoria, nota entre 1 e 5, coerência cronológica entre `startDate` e `endDate` e limite de página nas citações);
 - Geração de arquivos Markdown com frontmatter YAML limpo e omissão segura de campos opcionais ausentes para o Obsidian (`generateBookMarkdown` e `toMarkdownFilename`);
-- Filtragem textual insensível a acentos e validação estrita de pacotes de backup `.json`.
+- Filtragem textual insensível a acentos e validação estrita de pacotes de backup `.json`;
+- Detecção automática, parsing multi-livro e deduplicação de destaques (`My Clippings.txt` delimitado por `==========` e exportações Markdown com `### Page N @ data` e notas após `---`).
+
+### Integração Contínua (GitHub Actions)
+
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml): executa `npm ci`, `npm run typecheck`, `npm test` e `npm run build` a cada `push` ou `pull_request` na branch `main`.
+- [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml): gera automaticamente os instaladores Windows (`.exe` NSIS e `.msi` via Tauri) em rascunho de Release ao enviar uma tag `v*` (ou disparo manual via `workflow_dispatch`).
 
 ---
 

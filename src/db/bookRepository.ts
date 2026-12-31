@@ -1,10 +1,29 @@
 import { liveQuery } from 'dexie';
-import type { Book, BookDraft } from '../types/book';
+import type { Book, BookDraft, BookFormat } from '../types/book';
 import { buildBookEntity, validateBookInput } from '../services/bookDomain';
+import {
+  createBookFromClippingsGroup,
+  mergeClippingsIntoBook,
+  type ParsedClippingsBookGroup,
+} from '../services/clippingsService';
 import { db } from './database';
 import { SAMPLE_BOOKS } from './sampleBooks';
 
 export type ImportMode = 'MERGE' | 'OVERWRITE';
+
+export interface ClippingsImportPlanItem {
+  group: ParsedClippingsBookGroup;
+  targetBookId: string | null;
+  newBookFormat: BookFormat;
+}
+
+export interface ClippingsImportSummary {
+  updatedBooks: number;
+  createdBooks: number;
+  addedQuotes: number;
+  skippedDuplicates: number;
+  preservedPagesInNote: number;
+}
 
 export function subscribeToBooks(
   onData: (books: Book[]) => void,
@@ -105,5 +124,50 @@ export async function importBooksToLibrary(
 
     const total = await db.books.count();
     return { imported, total };
+  });
+}
+
+export async function importClippingsGroups(
+  items: readonly ClippingsImportPlanItem[],
+  options: { expandTotalPages?: boolean } = {},
+): Promise<ClippingsImportSummary> {
+  return db.transaction('rw', db.books, async () => {
+    const nowIso = new Date().toISOString();
+    let updatedBooks = 0;
+    let createdBooks = 0;
+    let addedQuotes = 0;
+    let skippedDuplicates = 0;
+    let preservedPagesInNote = 0;
+
+    for (const item of items) {
+      if (item.targetBookId !== null) {
+        const existing = await db.books.get(item.targetBookId);
+        if (existing) {
+          const result = mergeClippingsIntoBook(existing, item.group.entries, {
+            expandTotalPages: options.expandTotalPages ?? false,
+            nowIso,
+          });
+          await db.books.put(result.book);
+          updatedBooks += 1;
+          addedQuotes += result.addedCount;
+          skippedDuplicates += result.skippedDuplicates;
+          preservedPagesInNote += result.preservedPageInNoteCount;
+          continue;
+        }
+      }
+
+      const created = createBookFromClippingsGroup(item.group, item.newBookFormat, nowIso);
+      await db.books.put(created);
+      createdBooks += 1;
+      addedQuotes += created.quotes.length;
+    }
+
+    return {
+      updatedBooks,
+      createdBooks,
+      addedQuotes,
+      skippedDuplicates,
+      preservedPagesInNote,
+    };
   });
 }
