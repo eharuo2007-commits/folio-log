@@ -7,6 +7,7 @@ import {
   type BookFormat,
 } from '../types/book';
 import type { ClippingsImportPlanItem, ImportMode } from '../db/bookRepository';
+import type { CloudSyncController } from '../services/useCloudSync';
 import { parseAndValidateLibraryBackup } from '../services/backupService';
 import {
   findMatchingBook,
@@ -16,10 +17,13 @@ import {
 } from '../services/clippingsService';
 import { generateBookMarkdown, toMarkdownFilename } from '../services/markdownExport';
 import { ConfirmDialog } from './ConfirmDialog';
+import { GoogleDriveSyncCard } from './GoogleDriveSyncCard';
 import styles from './BackupExportView.module.css';
 
 export interface BackupExportViewProps {
   books: readonly Book[];
+  isOnline: boolean;
+  cloudSync: CloudSyncController;
   onExportJsonBackup: () => void;
   onImportBooks: (books: readonly Book[], mode: ImportMode) => Promise<void>;
   onImportClippings: (
@@ -51,6 +55,8 @@ interface StagedClippings {
 
 export function BackupExportView({
   books,
+  isOnline,
+  cloudSync,
   onExportJsonBackup,
   onImportBooks,
   onImportClippings,
@@ -217,6 +223,8 @@ export function BackupExportView({
 
   return (
     <div className={styles.container}>
+      <GoogleDriveSyncCard isOnline={isOnline} cloudSync={cloudSync} />
+
       <section className={styles.card} aria-labelledby="backup-json-heading">
         <div className={styles.cardHeader}>
           <div>

@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
-import type { Book, BookDraft } from './types/book';
+import { useCallback, useEffect, useState } from 'react';
+import { FORMAT_LABELS, type Book, type BookDraft } from './types/book';
+import {
+  calculateProgressPercentFromRatio,
+  getBookProgressRatio,
+  getBookReadingMethods,
+} from './services/bookDomain';
 import {
   deleteBookById,
   importBooksToLibrary,
@@ -14,9 +19,11 @@ import { serializeLibraryBackup } from './services/backupService';
 import { downloadTextFile } from './services/fileDownload';
 import { generateBookMarkdown, toMarkdownFilename } from './services/markdownExport';
 import { useBooks } from './services/useBooks';
+import { useCloudSync } from './services/useCloudSync';
 import { ShelfView } from './components/ShelfView';
 import { BookEditorView } from './components/BookEditorView';
 import { BackupExportView } from './components/BackupExportView';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
 import styles from './App.module.css';
 
 type ActiveTab = 'shelf' | 'editor' | 'backup';
@@ -41,9 +48,11 @@ export function App() {
     };
   }, []);
 
-  const notify = (message: string) => {
+  const notify = useCallback((message: string) => {
     setStatusMessage(message);
-  };
+  }, []);
+
+  const cloudSync = useCloudSync(isOnline, notify);
 
   useEffect(() => {
     if (!statusMessage) {
@@ -71,18 +80,43 @@ export function App() {
   const handleSaveBook = async (draft: BookDraft): Promise<Book> => {
     const saved = await saveBook(draft);
     notify(`"${saved.title}" salvo no banco local.`);
+    cloudSync.scheduleAutoSync();
     return saved;
   };
 
-  const handleQuickProgress = async (book: Book, delta: number): Promise<void> => {
-    const nextPage = Math.min(book.totalPages, Math.max(0, book.currentPage + delta));
-    const updated = await updateBookProgress(book.id, nextPage);
-    notify(`${updated.title}: página ${updated.currentPage}/${updated.totalPages}.`);
+  const formatProgressNotice = (updated: Book): string => {
+    const methods = getBookReadingMethods(updated);
+    const percent = calculateProgressPercentFromRatio(getBookProgressRatio(updated));
+    if (methods.length <= 1) {
+      return `${updated.title}: página ${updated.currentPage}/${updated.totalPages} (${percent}%).`;
+    }
+    const summary = methods
+      .map((m) => `${m.label || FORMAT_LABELS[m.format]} ${m.currentPage}/${m.totalPages}`)
+      .join(' · ');
+    return `${updated.title} (${percent}% sincronizado): ${summary}.`;
   };
 
-  const handleQuickSetPage = async (bookId: string, nextPage: number): Promise<void> => {
-    const updated = await updateBookProgress(bookId, nextPage);
-    notify(`${updated.title}: página ${updated.currentPage}/${updated.totalPages}.`);
+  const handleQuickProgress = async (
+    book: Book,
+    delta: number,
+    methodId?: string,
+  ): Promise<void> => {
+    const methods = getBookReadingMethods(book);
+    const target = (methodId ? methods.find((m) => m.id === methodId) : undefined) ?? methods[0];
+    const nextPage = Math.min(target.totalPages, Math.max(0, target.currentPage + delta));
+    const updated = await updateBookProgress(book.id, nextPage, target.id);
+    notify(formatProgressNotice(updated));
+    cloudSync.scheduleAutoSync();
+  };
+
+  const handleQuickSetPage = async (
+    bookId: string,
+    nextPage: number,
+    methodId?: string,
+  ): Promise<void> => {
+    const updated = await updateBookProgress(bookId, nextPage, methodId);
+    notify(formatProgressNotice(updated));
+    cloudSync.scheduleAutoSync();
   };
 
   const handleDeleteBook = async (bookId: string): Promise<void> => {
@@ -91,21 +125,36 @@ export function App() {
     setSelectedBookId(null);
     setActiveTab('shelf');
     notify(target ? `"${target.title}" removido da biblioteca.` : 'Livro removido.');
+    cloudSync.scheduleAutoSync();
   };
 
   const handleExportBookMarkdown = (book: Book) => {
     const markdown = generateBookMarkdown(book);
     const filename = toMarkdownFilename(book);
-    downloadTextFile(filename, markdown, 'text/markdown');
-    notify(`Nota "${filename}" exportada para o Obsidian.`);
+    void downloadTextFile(filename, markdown, 'text/markdown').then((outcome) => {
+      if (outcome === 'shared') {
+        notify(`Nota "${filename}" pronta para compartilhar/salvar.`);
+      } else if (outcome === 'copied') {
+        notify(`Nota "${filename}" copiada para a área de transferência.`);
+      } else {
+        notify(`Nota "${filename}" exportada para o Obsidian.`);
+      }
+    });
   };
 
   const handleExportJsonBackup = () => {
     const dateStamp = new Date().toISOString().slice(0, 10);
     const filename = `folio-log-backup-${dateStamp}.json`;
     const jsonContent = serializeLibraryBackup(books);
-    downloadTextFile(filename, jsonContent, 'application/json');
-    notify(`Backup "${filename}" gerado com ${books.length} livro(s).`);
+    void downloadTextFile(filename, jsonContent, 'application/json').then((outcome) => {
+      if (outcome === 'shared') {
+        notify(`Backup "${filename}" pronto para compartilhar/salvar.`);
+      } else if (outcome === 'copied') {
+        notify(`Backup JSON copiado para a área de transferência.`);
+      } else {
+        notify(`Backup "${filename}" gerado com ${books.length} livro(s).`);
+      }
+    });
   };
 
   const handleImportBooks = async (
@@ -119,6 +168,7 @@ export function App() {
         : `Mesclagem concluída (${summary.imported} atualizado(s), ${summary.total} no total).`,
     );
     setActiveTab('shelf');
+    cloudSync.scheduleAutoSync();
   };
 
   const handleImportClippings = async (
@@ -141,16 +191,39 @@ export function App() {
     }
     notify(`${parts.join(' · ')}.`);
     setActiveTab('shelf');
+    cloudSync.scheduleAutoSync();
   };
 
   const handleLoadSamples = async (): Promise<void> => {
     const added = await loadSampleBooks();
     if (added > 0) {
       notify(`${added} livro(s) de exemplo adicionado(s) à estante.`);
+      cloudSync.scheduleAutoSync();
     } else {
       notify('Os livros de exemplo já estão presentes na estante.');
     }
   };
+
+  const handleCloudPillClick = () => {
+    if (cloudSync.isConnected) {
+      void cloudSync.syncNow(false);
+    } else {
+      setActiveTab('backup');
+    }
+  };
+
+  const cloudPillLabel =
+    cloudSync.status === 'syncing'
+      ? 'Sincronizando...'
+      : cloudSync.status === 'synced'
+        ? 'Drive OK'
+        : cloudSync.status === 'pending'
+          ? 'Enviando...'
+          : cloudSync.status === 'error'
+            ? 'Drive !'
+            : cloudSync.status === 'offline'
+              ? 'Offline'
+              : 'Nuvem';
 
   return (
     <div className={styles.appShell}>
@@ -163,7 +236,7 @@ export function App() {
             <div>
               <h1 className={styles.brandTitle}>Folio Log</h1>
               <p className={styles.brandTagline}>
-                Diário de leituras Local-First ·{' '}
+                <span className={styles.brandTaglineFull}>Diário de leituras Local-First · </span>
                 <span className={isOnline ? styles.onlineDot : styles.offlineDot}>
                   {isOnline ? 'Local + Offline pronto' : 'Modo Offline ativo'}
                 </span>
@@ -172,6 +245,27 @@ export function App() {
           </div>
 
           <div className={styles.headerActions}>
+            <button
+              type="button"
+              onClick={handleCloudPillClick}
+              disabled={cloudSync.isSyncing}
+              className={
+                cloudSync.status === 'synced'
+                  ? styles.cloudBtnSynced
+                  : cloudSync.status === 'error'
+                    ? styles.cloudBtnError
+                    : styles.cloudBtn
+              }
+              title={
+                cloudSync.isConnected
+                  ? 'Sincronizar biblioteca com Google Drive agora'
+                  : 'Configurar sincronização com Google Drive'
+              }
+            >
+              <span className={styles.cloudDot} aria-hidden="true" />
+              <span className={styles.cloudLabel}>{cloudPillLabel}</span>
+            </button>
+            <ThemeSwitcher />
             <button type="button" onClick={handleCreateNew} className={styles.newBookCta}>
               + Novo livro
             </button>
@@ -256,6 +350,8 @@ export function App() {
         {activeTab === 'backup' && (
           <BackupExportView
             books={books}
+            isOnline={isOnline}
+            cloudSync={cloudSync}
             onExportJsonBackup={handleExportJsonBackup}
             onImportBooks={handleImportBooks}
             onImportClippings={handleImportClippings}
