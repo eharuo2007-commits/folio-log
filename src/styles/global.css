@@ -2,49 +2,334 @@
 
 @layer theme {
   :root {
-    color-scheme: dark;
+    color-scheme: light dark;
 
-    /* Sober Editorial Dark Palette */
-    --bg-canvas: #0d1117;
-    --bg-surface: #151b23;
-    --bg-surface-elevated: #1c2430;
-    --bg-surface-hover: #222c3a;
-    --bg-input: #0f141b;
+    /* =========================================================
+       Light Mode Palettes (4 themes)
+       ========================================================= */
+    /* Light 1: Papel Editorial (default light) */
+    --l-bg-canvas: #f8f9fb;
+    --l-bg-surface: #ffffff;
+    --l-bg-surface-elevated: #f1f4f9;
+    --l-bg-surface-hover: #e7ecf4;
+    --l-bg-input: #ffffff;
+    --l-bg-header: rgba(248, 249, 251, 0.92);
+    --l-bg-mobile-nav: rgba(255, 255, 255, 0.96);
+    --l-bg-backdrop: rgba(15, 23, 42, 0.45);
+    --l-border-subtle: #dde3ee;
+    --l-border-strong: #bcc7da;
+    --l-text-primary: #141b26;
+    --l-text-secondary: #4a576c;
+    --l-text-muted: #6c7a90;
+    --l-accent: #2563eb;
+    --l-accent-strong: #1d4ed8;
+    --l-accent-soft: rgba(37, 99, 235, 0.12);
+    --l-accent-border: rgba(37, 99, 235, 0.32);
+    --l-amber: #b45309;
+    --l-amber-soft: rgba(180, 83, 9, 0.12);
+    --l-amber-border: rgba(180, 83, 9, 0.32);
+    --l-success: #15803d;
+    --l-success-soft: rgba(21, 128, 61, 0.12);
+    --l-success-border: rgba(21, 128, 61, 0.32);
+    --l-danger: #dc2626;
+    --l-danger-soft: rgba(220, 38, 38, 0.11);
+    --l-danger-border: rgba(220, 38, 38, 0.35);
+    --l-scrollbar-track: #edf1f7;
+    --l-scrollbar-thumb: #b4c0d4;
+    --l-shadow-card: 0 6px 20px rgba(15, 23, 42, 0.08);
 
-    --border-subtle: #263040;
-    --border-strong: #38465c;
+    /* =========================================================
+       Dark Mode Palettes (4 themes)
+       ========================================================= */
+    /* Dark 1: Editorial Noturno (default dark) */
+    --d-bg-canvas: #0d1117;
+    --d-bg-surface: #151b23;
+    --d-bg-surface-elevated: #1c2430;
+    --d-bg-surface-hover: #222c3a;
+    --d-bg-input: #0f141b;
+    --d-bg-header: rgba(13, 17, 23, 0.92);
+    --d-bg-mobile-nav: rgba(21, 27, 35, 0.96);
+    --d-bg-backdrop: rgba(5, 8, 13, 0.72);
+    --d-border-subtle: #263040;
+    --d-border-strong: #38465c;
+    --d-text-primary: #e6edf3;
+    --d-text-secondary: #9aa5b4;
+    --d-text-muted: #6e7a8a;
+    --d-accent: #6ea8fe;
+    --d-accent-strong: #4c8dff;
+    --d-accent-soft: rgba(110, 168, 254, 0.14);
+    --d-accent-border: rgba(110, 168, 254, 0.35);
+    --d-amber: #d29922;
+    --d-amber-soft: rgba(210, 153, 34, 0.15);
+    --d-amber-border: rgba(210, 153, 34, 0.35);
+    --d-success: #3fb950;
+    --d-success-soft: rgba(63, 185, 80, 0.15);
+    --d-success-border: rgba(63, 185, 80, 0.35);
+    --d-danger: #f85149;
+    --d-danger-soft: rgba(248, 81, 73, 0.15);
+    --d-danger-border: rgba(248, 81, 73, 0.45);
+    --d-scrollbar-track: #0d1117;
+    --d-scrollbar-thumb: #38465c;
+    --d-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.28);
 
-    --text-primary: #e6edf3;
-    --text-secondary: #9aa5b4;
-    --text-muted: #6e7a8a;
+    /* Reflect <meta name="color-scheme"> override in CSS */
+    &:has(> head > meta[name='color-scheme'][content='dark']) {
+      color-scheme: dark;
+    }
 
-    --color-accent: #6ea8fe;
-    --color-accent-strong: #4c8dff;
-    --color-accent-soft: rgba(110, 168, 254, 0.14);
+    &:has(> head > meta[name='color-scheme'][content='light']) {
+      color-scheme: light;
+    }
 
-    --color-amber: #d29922;
-    --color-amber-soft: rgba(210, 153, 34, 0.15);
+    /* =========================================================
+       Resolved Active Tokens (light-dark() with fallback)
+       ========================================================= */
+    --bg-canvas: var(--l-bg-canvas);
+    --bg-surface: var(--l-bg-surface);
+    --bg-surface-elevated: var(--l-bg-surface-elevated);
+    --bg-surface-hover: var(--l-bg-surface-hover);
+    --bg-input: var(--l-bg-input);
+    --bg-header: var(--l-bg-header);
+    --bg-mobile-nav: var(--l-bg-mobile-nav);
+    --bg-backdrop: var(--l-bg-backdrop);
+    --border-subtle: var(--l-border-subtle);
+    --border-strong: var(--l-border-strong);
+    --text-primary: var(--l-text-primary);
+    --text-secondary: var(--l-text-secondary);
+    --text-muted: var(--l-text-muted);
+    --color-accent: var(--l-accent);
+    --color-accent-strong: var(--l-accent-strong);
+    --color-accent-soft: var(--l-accent-soft);
+    --color-accent-border: var(--l-accent-border);
+    --color-amber: var(--l-amber);
+    --color-amber-soft: var(--l-amber-soft);
+    --color-amber-border: var(--l-amber-border);
+    --color-success: var(--l-success);
+    --color-success-soft: var(--l-success-soft);
+    --color-success-border: var(--l-success-border);
+    --color-danger: var(--l-danger);
+    --color-danger-soft: var(--l-danger-soft);
+    --color-danger-border: var(--l-danger-border);
+    --scrollbar-track: var(--l-scrollbar-track);
+    --scrollbar-thumb: var(--l-scrollbar-thumb);
+    --shadow-card: var(--l-shadow-card);
 
-    --color-success: #3fb950;
-    --color-success-soft: rgba(63, 185, 80, 0.15);
+    @media (prefers-color-scheme: dark) {
+      --bg-canvas: var(--d-bg-canvas);
+      --bg-surface: var(--d-bg-surface);
+      --bg-surface-elevated: var(--d-bg-surface-elevated);
+      --bg-surface-hover: var(--d-bg-surface-hover);
+      --bg-input: var(--d-bg-input);
+      --bg-header: var(--d-bg-header);
+      --bg-mobile-nav: var(--d-bg-mobile-nav);
+      --bg-backdrop: var(--d-bg-backdrop);
+      --border-subtle: var(--d-border-subtle);
+      --border-strong: var(--d-border-strong);
+      --text-primary: var(--d-text-primary);
+      --text-secondary: var(--d-text-secondary);
+      --text-muted: var(--d-text-muted);
+      --color-accent: var(--d-accent);
+      --color-accent-strong: var(--d-accent-strong);
+      --color-accent-soft: var(--d-accent-soft);
+      --color-accent-border: var(--d-accent-border);
+      --color-amber: var(--d-amber);
+      --color-amber-soft: var(--d-amber-soft);
+      --color-amber-border: var(--d-amber-border);
+      --color-success: var(--d-success);
+      --color-success-soft: var(--d-success-soft);
+      --color-success-border: var(--d-success-border);
+      --color-danger: var(--d-danger);
+      --color-danger-soft: var(--d-danger-soft);
+      --color-danger-border: var(--d-danger-border);
+      --scrollbar-track: var(--d-scrollbar-track);
+      --scrollbar-thumb: var(--d-scrollbar-thumb);
+      --shadow-card: var(--d-shadow-card);
+    }
 
-    --color-danger: #f85149;
-    --color-danger-soft: rgba(248, 81, 73, 0.15);
-
-    --scrollbar-track: #0d1117;
-    --scrollbar-thumb: #38465c;
+    @supports (color: light-dark(white, black)) {
+      --bg-canvas: light-dark(var(--l-bg-canvas), var(--d-bg-canvas));
+      --bg-surface: light-dark(var(--l-bg-surface), var(--d-bg-surface));
+      --bg-surface-elevated: light-dark(var(--l-bg-surface-elevated), var(--d-bg-surface-elevated));
+      --bg-surface-hover: light-dark(var(--l-bg-surface-hover), var(--d-bg-surface-hover));
+      --bg-input: light-dark(var(--l-bg-input), var(--d-bg-input));
+      --bg-header: light-dark(var(--l-bg-header), var(--d-bg-header));
+      --bg-mobile-nav: light-dark(var(--l-bg-mobile-nav), var(--d-bg-mobile-nav));
+      --bg-backdrop: light-dark(var(--l-bg-backdrop), var(--d-bg-backdrop));
+      --border-subtle: light-dark(var(--l-border-subtle), var(--d-border-subtle));
+      --border-strong: light-dark(var(--l-border-strong), var(--d-border-strong));
+      --text-primary: light-dark(var(--l-text-primary), var(--d-text-primary));
+      --text-secondary: light-dark(var(--l-text-secondary), var(--d-text-secondary));
+      --text-muted: light-dark(var(--l-text-muted), var(--d-text-muted));
+      --color-accent: light-dark(var(--l-accent), var(--d-accent));
+      --color-accent-strong: light-dark(var(--l-accent-strong), var(--d-accent-strong));
+      --color-accent-soft: light-dark(var(--l-accent-soft), var(--d-accent-soft));
+      --color-accent-border: light-dark(var(--l-accent-border), var(--d-accent-border));
+      --color-amber: light-dark(var(--l-amber), var(--d-amber));
+      --color-amber-soft: light-dark(var(--l-amber-soft), var(--d-amber-soft));
+      --color-amber-border: light-dark(var(--l-amber-border), var(--d-amber-border));
+      --color-success: light-dark(var(--l-success), var(--d-success));
+      --color-success-soft: light-dark(var(--l-success-soft), var(--d-success-soft));
+      --color-success-border: light-dark(var(--l-success-border), var(--d-success-border));
+      --color-danger: light-dark(var(--l-danger), var(--d-danger));
+      --color-danger-soft: light-dark(var(--l-danger-soft), var(--d-danger-soft));
+      --color-danger-border: light-dark(var(--l-danger-border), var(--d-danger-border));
+      --scrollbar-track: light-dark(var(--l-scrollbar-track), var(--d-scrollbar-track));
+      --scrollbar-thumb: light-dark(var(--l-scrollbar-thumb), var(--d-scrollbar-thumb));
+    }
 
     --radius-sm: 8px;
     --radius-md: 12px;
     --radius-lg: 16px;
-
-    --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.28);
 
     --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 
     accent-color: var(--color-accent);
     scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  /* Explicit shadow sync when meta overrides OS */
+  :root:has(> head > meta[name='color-scheme'][content='light']) {
+    --shadow-card: var(--l-shadow-card);
+  }
+
+  :root:has(> head > meta[name='color-scheme'][content='dark']) {
+    --shadow-card: var(--d-shadow-card);
+  }
+
+  /* =========================================================
+     Dark Theme Variants (2, 3, 4)
+     ========================================================= */
+  :root[data-dark-theme='sepia-night'] {
+    --d-bg-canvas: #16120f;
+    --d-bg-surface: #1f1a15;
+    --d-bg-surface-elevated: #28211b;
+    --d-bg-surface-hover: #322921;
+    --d-bg-input: #14100d;
+    --d-bg-header: rgba(22, 18, 15, 0.92);
+    --d-bg-mobile-nav: rgba(31, 26, 21, 0.96);
+    --d-border-subtle: #382e26;
+    --d-border-strong: #4e4034;
+    --d-text-primary: #f2e8dc;
+    --d-text-secondary: #bfa994;
+    --d-text-muted: #8e7a67;
+    --d-accent: #e0a458;
+    --d-accent-strong: #c98836;
+    --d-accent-soft: rgba(224, 164, 88, 0.16);
+    --d-accent-border: rgba(224, 164, 88, 0.38);
+    --d-scrollbar-track: #16120f;
+    --d-scrollbar-thumb: #4e4034;
+  }
+
+  :root[data-dark-theme='forest'] {
+    --d-bg-canvas: #0d1512;
+    --d-bg-surface: #131f1b;
+    --d-bg-surface-elevated: #192722;
+    --d-bg-surface-hover: #20322b;
+    --d-bg-input: #0b120f;
+    --d-bg-header: rgba(13, 21, 18, 0.92);
+    --d-bg-mobile-nav: rgba(19, 31, 27, 0.96);
+    --d-border-subtle: #243830;
+    --d-border-strong: #355246;
+    --d-text-primary: #e5f2ec;
+    --d-text-secondary: #98b5a8;
+    --d-text-muted: #698578;
+    --d-accent: #56c596;
+    --d-accent-strong: #38a87b;
+    --d-accent-soft: rgba(86, 197, 150, 0.15);
+    --d-accent-border: rgba(86, 197, 150, 0.38);
+    --d-scrollbar-track: #0d1512;
+    --d-scrollbar-thumb: #355246;
+  }
+
+  :root[data-dark-theme='plum'] {
+    --d-bg-canvas: #14101a;
+    --d-bg-surface: #1c1626;
+    --d-bg-surface-elevated: #241d30;
+    --d-bg-surface-hover: #2e253d;
+    --d-bg-input: #110d17;
+    --d-bg-header: rgba(20, 16, 26, 0.92);
+    --d-bg-mobile-nav: rgba(28, 22, 38, 0.96);
+    --d-border-subtle: #332944;
+    --d-border-strong: #4a3c61;
+    --d-text-primary: #eee9f6;
+    --d-text-secondary: #b0a3c4;
+    --d-text-muted: #7f7294;
+    --d-accent: #b794f6;
+    --d-accent-strong: #9369e8;
+    --d-accent-soft: rgba(183, 148, 246, 0.16);
+    --d-accent-border: rgba(183, 148, 246, 0.38);
+    --d-scrollbar-track: #14101a;
+    --d-scrollbar-thumb: #4a3c61;
+  }
+
+  /* =========================================================
+     Light Theme Variants (2, 3, 4)
+     ========================================================= */
+  :root[data-light-theme='parchment'] {
+    --l-bg-canvas: #f6f1e7;
+    --l-bg-surface: #fffcf6;
+    --l-bg-surface-elevated: #efe7d8;
+    --l-bg-surface-hover: #e6dbc7;
+    --l-bg-input: #fffdf9;
+    --l-bg-header: rgba(246, 241, 231, 0.92);
+    --l-bg-mobile-nav: rgba(255, 252, 246, 0.96);
+    --l-border-subtle: #dfd4c0;
+    --l-border-strong: #c4b397;
+    --l-text-primary: #292018;
+    --l-text-secondary: #5c4d3c;
+    --l-text-muted: #7e6d59;
+    --l-accent: #b45309;
+    --l-accent-strong: #92400e;
+    --l-accent-soft: rgba(180, 83, 9, 0.12);
+    --l-accent-border: rgba(180, 83, 9, 0.32);
+    --l-scrollbar-track: #ece3d2;
+    --l-scrollbar-thumb: #c4b397;
+    --l-shadow-card: 0 6px 18px rgba(41, 32, 24, 0.08);
+  }
+
+  :root[data-light-theme='sage'] {
+    --l-bg-canvas: #f2f7f4;
+    --l-bg-surface: #ffffff;
+    --l-bg-surface-elevated: #e7f0ea;
+    --l-bg-surface-hover: #dce8e0;
+    --l-bg-input: #ffffff;
+    --l-bg-header: rgba(242, 247, 244, 0.92);
+    --l-bg-mobile-nav: rgba(255, 255, 255, 0.96);
+    --l-border-subtle: #d2e0d7;
+    --l-border-strong: #aec6b6;
+    --l-text-primary: #13241a;
+    --l-text-secondary: #415c4c;
+    --l-text-muted: #64806f;
+    --l-accent: #15803d;
+    --l-accent-strong: #166534;
+    --l-accent-soft: rgba(21, 128, 61, 0.12);
+    --l-accent-border: rgba(21, 128, 61, 0.32);
+    --l-scrollbar-track: #e4eee8;
+    --l-scrollbar-thumb: #a6bfaf;
+    --l-shadow-card: 0 6px 18px rgba(19, 36, 26, 0.07);
+  }
+
+  :root[data-light-theme='lavender'] {
+    --l-bg-canvas: #f6f4fb;
+    --l-bg-surface: #ffffff;
+    --l-bg-surface-elevated: #ede8f6;
+    --l-bg-surface-hover: #e2daf0;
+    --l-bg-input: #ffffff;
+    --l-bg-header: rgba(246, 244, 251, 0.92);
+    --l-bg-mobile-nav: rgba(255, 255, 255, 0.96);
+    --l-border-subtle: #dcd4eb;
+    --l-border-strong: #bfb2d9;
+    --l-text-primary: #1d162b;
+    --l-text-secondary: #53466b;
+    --l-text-muted: #74678d;
+    --l-accent: #6d28d9;
+    --l-accent-strong: #5b21b6;
+    --l-accent-soft: rgba(109, 40, 217, 0.12);
+    --l-accent-border: rgba(109, 40, 217, 0.32);
+    --l-scrollbar-track: #eae4f5;
+    --l-scrollbar-thumb: #b9abd4;
+    --l-shadow-card: 0 6px 18px rgba(29, 22, 43, 0.08);
   }
 }
 
@@ -112,6 +397,7 @@
   textarea {
     font: inherit;
     color: inherit;
+    touch-action: manipulation;
   }
 
   :where(input, select, textarea) {
@@ -130,7 +416,7 @@
   dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background: rgba(5, 8, 13, 0.72);
+    background: var(--bg-backdrop);
     backdrop-filter: blur(3px);
   }
 

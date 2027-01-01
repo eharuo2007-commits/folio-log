@@ -46,8 +46,8 @@
   inset-block: 0;
   inset-inline-start: 0;
   width: 6px;
-  background: rgba(110, 168, 254, 0.16);
-  border-inline-end: 1px solid rgba(110, 168, 254, 0.22);
+  background: var(--color-accent-soft);
+  border-inline-end: 1px solid var(--color-accent-border);
 }
 
 .initials {

@@ -3,7 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem('color-scheme');
+        if (s === 'light' || s === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+        var dt = localStorage.getItem('folio-log-dark-theme');
+        if (dt) document.documentElement.dataset.darkTheme = dt;
+        var lt = localStorage.getItem('folio-log-light-theme');
+        if (lt) document.documentElement.dataset.lightTheme = lt;
+      } catch (e) {}
+    </script>
     <meta name="theme-color" content="#0d1117" />
     <meta
       name="description"
