@@ -8,7 +8,12 @@ import {
   type BookFormat,
   type BookStatus,
 } from '../types/book';
-import { calculateProgressPercent, filterBooks } from '../services/bookDomain';
+import {
+  calculateProgressPercentFromRatio,
+  filterBooks,
+  getBookProgressRatio,
+  getBookReadingMethods,
+} from '../services/bookDomain';
 import { BookCover } from './BookCover';
 import styles from './ShelfView.module.css';
 
@@ -17,7 +22,7 @@ export interface ShelfViewProps {
   loading: boolean;
   onSelectBook: (bookId: string) => void;
   onCreateNew: () => void;
-  onQuickProgress: (book: Book, delta: number) => Promise<void>;
+  onQuickProgress: (book: Book, delta: number, methodId?: string) => Promise<void>;
   onExportMarkdown: (book: Book) => void;
   onLoadSamples: () => Promise<void>;
 }
@@ -203,8 +208,11 @@ export function ShelfView({
       ) : (
         <section className={styles.cardsGrid} aria-label="Livros na estante">
           {filteredBooks.map((book) => {
-            const percent = calculateProgressPercent(book.currentPage, book.totalPages);
+            const methods = getBookReadingMethods(book);
+            const ratio = getBookProgressRatio(book);
+            const percent = calculateProgressPercentFromRatio(ratio);
             const canAdvance = book.currentPage < book.totalPages;
+            const uniqueFormats = Array.from(new Set(methods.map((m) => m.format)));
 
             return (
               <article key={book.id} className={styles.bookCard}>
@@ -224,7 +232,11 @@ export function ShelfView({
                         <span className={`${styles.statusBadge} ${STATUS_BADGE_CLASS[book.status]}`}>
                           {STATUS_LABELS[book.status]}
                         </span>
-                        <span className={styles.formatBadge}>{FORMAT_LABELS[book.format]}</span>
+                        {uniqueFormats.map((fmt) => (
+                          <span key={fmt} className={styles.formatBadge}>
+                            {FORMAT_LABELS[fmt]}
+                          </span>
+                        ))}
                       </div>
                       {book.rating !== undefined && (
                         <span className={styles.ratingBadge} aria-label={`Nota ${book.rating} de 5`}>
@@ -257,12 +269,22 @@ export function ShelfView({
                   </div>
                   <progress
                     className={styles.progressBar}
-                    max={book.totalPages}
-                    value={book.currentPage}
+                    max={100}
+                    value={percent}
                     aria-label={`Progresso de ${book.title}: ${percent}%`}
                   >
                     {percent}%
                   </progress>
+                  {methods.length > 1 && (
+                    <div className={styles.syncedMethodsRow} aria-label="Páginas sincronizadas">
+                      {methods.map((method) => (
+                        <span key={method.id} className={styles.syncedPill}>
+                          {method.label || FORMAT_LABELS[method.format]}: {method.currentPage}/
+                          {method.totalPages}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className={styles.cardMetaRow}>

@@ -543,6 +543,15 @@ export function createBookFromClippingsGroup(
     currentPage: 0,
     status: 'READING',
     format,
+    readingMethods: [
+      {
+        id: 'primary',
+        format,
+        totalPages,
+        currentPage: 0,
+      },
+    ],
+    progressRatio: 0,
     review: '',
     quotes,
     updatedAt: nowIso,

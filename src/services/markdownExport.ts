@@ -1,5 +1,9 @@
 import { FORMAT_LABELS, STATUS_LABELS, type Book } from '../types/book';
-import { calculateProgressPercent } from './bookDomain';
+import {
+  calculateProgressPercentFromRatio,
+  getBookProgressRatio,
+  getBookReadingMethods,
+} from './bookDomain';
 import { isExternalHttpsUrl } from './coverImageService';
 
 function escapeYamlDoubleQuoted(value: string): string {
@@ -32,9 +36,11 @@ export function toMarkdownFilename(book: Pick<Book, 'title'>): string {
  * Gera arquivo Markdown com frontmatter YAML limpo compatível com Obsidian Properties.
  */
 export function generateBookMarkdown(book: Book): string {
-  const progress = calculateProgressPercent(book.currentPage, book.totalPages);
+  const methods = getBookReadingMethods(book);
+  const progress = calculateProgressPercentFromRatio(getBookProgressRatio(book));
   const statusTag = `status/${book.status.toLowerCase().replace(/_/g, '-')}`;
-  const formatTag = `format/${book.format.toLowerCase()}`;
+  const uniqueFormats = Array.from(new Set(methods.map((m) => m.format)));
+  const formatTags = uniqueFormats.map((fmt) => `format/${fmt.toLowerCase()}`);
 
   const frontmatterLines: string[] = [
     '---',
@@ -66,7 +72,7 @@ export function generateBookMarkdown(book: Book): string {
     '  - folio-log',
     '  - leitura',
     `  - ${statusTag}`,
-    `  - ${formatTag}`,
+    ...formatTags.map((tag) => `  - ${tag}`),
     '---',
   );
 
@@ -74,9 +80,19 @@ export function generateBookMarkdown(book: Book): string {
     '> [!abstract] Ficha de Leitura',
     `> - **Autoria:** ${book.author}`,
     `> - **Status:** ${STATUS_LABELS[book.status]}`,
-    `> - **Formato:** ${FORMAT_LABELS[book.format]}`,
+    `> - **Formato:** ${uniqueFormats.map((fmt) => FORMAT_LABELS[fmt]).join(' + ')}`,
     `> - **Progresso:** ${book.currentPage} / ${book.totalPages} páginas (${progress}%)`,
   ];
+
+  if (methods.length > 1) {
+    const syncedDetails = methods
+      .map((m) => {
+        const name = m.label ? `${FORMAT_LABELS[m.format]} (${m.label})` : FORMAT_LABELS[m.format];
+        return `${name}: ${m.currentPage}/${m.totalPages}`;
+      })
+      .join(' · ');
+    summaryLines.push(`> - **Dispositivos sincronizados:** ${syncedDetails}`);
+  }
 
   if (book.rating !== undefined) {
     summaryLines.push(`> - **Avaliação:** ${renderStars(book.rating)}`);

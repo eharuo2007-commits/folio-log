@@ -1,8 +1,10 @@
-import type { Book, BookQuote, LibraryBackupEnvelope } from '../types/book';
+import type { Book, BookQuote, LibraryBackupEnvelope, ReadingMethod } from '../types/book';
 import {
+  calculateProgressRatio,
   isBookFormat,
   isBookRating,
   isBookStatus,
+  normalizeBookEntity,
   validateBookInput,
 } from './bookDomain';
 
@@ -19,6 +21,47 @@ export type BackupParseResult =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseReadingMethodItem(
+  raw: unknown,
+  index: number,
+): { ok: true; method: ReadingMethod } | { ok: false; error: string } {
+  if (!isRecord(raw)) {
+    return { ok: false, error: `Método de leitura #${index + 1} inválido.` };
+  }
+  if (typeof raw.id !== 'string' || raw.id.trim().length === 0) {
+    return { ok: false, error: `Método de leitura #${index + 1} sem id válido.` };
+  }
+  if (!isBookFormat(raw.format)) {
+    return { ok: false, error: `Método de leitura #${index + 1} com formato inválido.` };
+  }
+  if (typeof raw.totalPages !== 'number' || !Number.isInteger(raw.totalPages) || raw.totalPages < 1) {
+    return { ok: false, error: `Método de leitura #${index + 1} com totalPages inválido.` };
+  }
+  if (
+    typeof raw.currentPage !== 'number' ||
+    !Number.isInteger(raw.currentPage) ||
+    raw.currentPage < 0 ||
+    raw.currentPage > raw.totalPages
+  ) {
+    return { ok: false, error: `Método de leitura #${index + 1} com currentPage inválido.` };
+  }
+  const method: ReadingMethod = {
+    id: raw.id.trim(),
+    format: raw.format,
+    totalPages: raw.totalPages,
+    currentPage: raw.currentPage,
+  };
+  if (raw.label !== undefined && raw.label !== null) {
+    if (typeof raw.label !== 'string') {
+      return { ok: false, error: `Método de leitura #${index + 1} com label inválido.` };
+    }
+    if (raw.label.trim().length > 0) {
+      method.label = raw.label.trim();
+    }
+  }
+  return { ok: true, method };
 }
 
 function parseQuoteItem(raw: unknown, index: number): { ok: true; quote: BookQuote } | { ok: false; error: string } {
@@ -140,6 +183,38 @@ function parseBookItem(raw: unknown, index: number): { ok: true; book: Book } | 
     }
   }
 
+  let readingMethods: ReadingMethod[] | undefined;
+  if (raw.readingMethods !== undefined && raw.readingMethods !== null) {
+    if (!Array.isArray(raw.readingMethods) || raw.readingMethods.length === 0) {
+      return { ok: false, error: `${label}: campo "readingMethods" deve ser uma lista não vazia.` };
+    }
+    const parsedMethods: ReadingMethod[] = [];
+    for (let i = 0; i < raw.readingMethods.length; i++) {
+      const mResult = parseReadingMethodItem(raw.readingMethods[i], i);
+      if (!mResult.ok) {
+        return { ok: false, error: `${label} (${raw.title || 'sem título'}): ${mResult.error}` };
+      }
+      parsedMethods.push(mResult.method);
+    }
+    readingMethods = parsedMethods;
+  }
+
+  let deletedAt: string | undefined;
+  if (raw.deletedAt !== undefined && raw.deletedAt !== null) {
+    if (typeof raw.deletedAt !== 'string' || Number.isNaN(Date.parse(raw.deletedAt))) {
+      return { ok: false, error: `${label}: campo "deletedAt" deve ser um timestamp ISO válido.` };
+    }
+    deletedAt = raw.deletedAt;
+  }
+
+  let progressRatio: number | undefined;
+  if (raw.progressRatio !== undefined && raw.progressRatio !== null) {
+    if (typeof raw.progressRatio !== 'number' || !Number.isFinite(raw.progressRatio)) {
+      return { ok: false, error: `${label}: campo "progressRatio" deve ser numérico.` };
+    }
+    progressRatio = Math.min(Math.max(0, raw.progressRatio), 1);
+  }
+
   const validation = validateBookInput({
     id: raw.id,
     title: raw.title,
@@ -148,6 +223,8 @@ function parseBookItem(raw: unknown, index: number): { ok: true; book: Book } | 
     currentPage: raw.currentPage,
     status: raw.status,
     format: raw.format,
+    readingMethods,
+    progressRatio,
     rating,
     startDate,
     endDate,
@@ -161,31 +238,36 @@ function parseBookItem(raw: unknown, index: number): { ok: true; book: Book } | 
     return { ok: false, error: `${label} (${raw.title || 'sem título'}): ${firstError}` };
   }
 
-  const book: Book = {
+  const resolvedMethods: ReadingMethod[] = readingMethods ?? [
+    {
+      id: 'primary',
+      format: raw.format,
+      totalPages: raw.totalPages,
+      currentPage: raw.currentPage,
+    },
+  ];
+  const primary = resolvedMethods[0];
+
+  const book: Book = normalizeBookEntity({
     id: raw.id.trim(),
     title: raw.title.trim(),
     author: raw.author.trim(),
-    totalPages: raw.totalPages,
-    currentPage: raw.currentPage,
+    totalPages: primary.totalPages,
+    currentPage: primary.currentPage,
     status: raw.status,
-    format: raw.format,
+    format: primary.format,
+    readingMethods: resolvedMethods,
+    progressRatio:
+      progressRatio ?? calculateProgressRatio(primary.currentPage, primary.totalPages),
     review: raw.review,
     quotes: parsedQuotes,
     updatedAt: raw.updatedAt,
-  };
-
-  if (rating !== undefined) {
-    book.rating = rating;
-  }
-  if (startDate !== undefined) {
-    book.startDate = startDate;
-  }
-  if (endDate !== undefined) {
-    book.endDate = endDate;
-  }
-  if (coverImage !== undefined) {
-    book.coverImage = coverImage;
-  }
+    ...(rating !== undefined ? { rating } : {}),
+    ...(startDate !== undefined ? { startDate } : {}),
+    ...(endDate !== undefined ? { endDate } : {}),
+    ...(coverImage !== undefined ? { coverImage } : {}),
+    ...(deletedAt !== undefined ? { deletedAt } : {}),
+  });
 
   return { ok: true, book };
 }
@@ -196,9 +278,9 @@ export function serializeLibraryBackup(
 ): string {
   const payload: LibraryBackupEnvelope = {
     app: 'folio-log',
-    version: 1,
+    version: 2,
     exportedAt,
-    books: [...books],
+    books: books.map(normalizeBookEntity),
   };
   return JSON.stringify(payload, null, 2);
 }

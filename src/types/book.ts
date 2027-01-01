@@ -6,6 +6,14 @@ export type BookFormat = (typeof BOOK_FORMATS)[number];
 
 export type BookRating = 1 | 2 | 3 | 4 | 5;
 
+export interface ReadingMethod {
+  id: string;
+  format: BookFormat;
+  label?: string;
+  totalPages: number;
+  currentPage: number;
+}
+
 export interface BookQuote {
   id: string;
   text: string;
@@ -21,6 +29,10 @@ export interface Book {
   currentPage: number;
   status: BookStatus;
   format: BookFormat;
+  /** Lista de métodos/dispositivos de leitura sincronizados (mín. 1). O primeiro é o principal. */
+  readingMethods?: ReadingMethod[];
+  /** Progresso canônico de leitura (0 a 1) usado para sincronizar páginas entre métodos. */
+  progressRatio?: number;
   rating?: BookRating;
   startDate?: string;
   endDate?: string;
@@ -28,6 +40,8 @@ export interface Book {
   quotes: BookQuote[];
   coverImage?: string;
   updatedAt: string;
+  /** Timestamp ISO de exclusão lógica (tombstone) para propagar remoções na sincronização. */
+  deletedAt?: string;
 }
 
 export interface BookDraft {
@@ -38,6 +52,8 @@ export interface BookDraft {
   currentPage: number;
   status: BookStatus;
   format: BookFormat;
+  readingMethods?: ReadingMethod[];
+  progressRatio?: number;
   rating?: number;
   startDate?: string;
   endDate?: string;
@@ -53,6 +69,7 @@ export type BookFieldKey =
   | 'currentPage'
   | 'status'
   | 'format'
+  | 'readingMethods'
   | 'rating'
   | 'startDate'
   | 'endDate'
@@ -74,8 +91,16 @@ export interface BookFilterCriteria {
 
 export interface LibraryBackupEnvelope {
   app: 'folio-log';
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
+  books: Book[];
+}
+
+export interface LibrarySyncEnvelope {
+  app: 'folio-log';
+  version: 2;
+  syncedAt: string;
+  deviceId: string;
   books: Book[];
 }
 

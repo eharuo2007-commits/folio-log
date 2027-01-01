@@ -78,12 +78,47 @@
   min-height: 42px;
   padding-inline: 0.85rem;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(63, 185, 80, 0.4);
+  border: 1px solid var(--color-success-border);
   background: var(--color-success-soft);
   color: var(--color-success);
   font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.quickMethodTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.quickMethodTab,
+.quickMethodTabActive {
+  min-height: 38px;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.quickMethodTab {
+  background: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.quickMethodTab:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.quickMethodTabActive {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 .finishHelperBtn:hover:not(:disabled) {
@@ -170,6 +205,101 @@
   font-weight: 600;
   color: var(--color-accent);
   padding-inline: 0.35rem;
+}
+
+.methodsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.addMethodBtn {
+  min-height: 40px;
+  padding-inline: 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.addMethodBtn:hover {
+  filter: brightness(1.08);
+}
+
+.methodsList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.methodCard {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.methodCardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.methodBadge {
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.methodCardActions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.methodActionBtn {
+  min-height: 34px;
+  padding-inline: 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.methodActionBtn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.methodGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@media (min-width: 680px) {
+  .methodGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 960px) {
+  .methodGrid {
+    grid-template-columns: 1fr 1.2fr 0.85fr 0.85fr;
+  }
 }
 
 .twoCols {
@@ -486,6 +616,15 @@
   .input,
   .selectControl,
   .newDraftBtn,
+  .stepBtn,
+  .quickMethodTab,
+  .quickMethodTabActive,
+  .addMethodBtn,
+  .methodActionBtn,
+  .removeQuoteBtn {
+    min-height: 46px;
+  }
+
   .saveBtn,
   .exportBtn,
   .deleteBtn {

@@ -9,6 +9,23 @@ export const SAMPLE_BOOKS: readonly Book[] = [
     currentPage: 218,
     status: 'READING',
     format: 'XTEINK',
+    readingMethods: [
+      {
+        id: 'method-xteink',
+        format: 'XTEINK',
+        label: 'E-reader portátil',
+        totalPages: 336,
+        currentPage: 218,
+      },
+      {
+        id: 'method-physical',
+        format: 'PHYSICAL',
+        label: 'Edição Aleph',
+        totalPages: 288,
+        currentPage: 187,
+      },
+    ],
+    progressRatio: 218 / 336,
     rating: 5,
     startDate: '2026-12-12',
     review:

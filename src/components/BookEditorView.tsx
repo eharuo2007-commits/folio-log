@@ -11,10 +11,15 @@ import {
   type BookQuote,
   type BookStatus,
   type BookValidationErrors,
+  type ReadingMethod,
 } from '../types/book';
 import {
-  calculateProgressPercent,
+  calculateProgressPercentFromRatio,
+  calculateProgressRatio,
   createUuid,
+  getBookProgressRatio,
+  getBookReadingMethods,
+  pageFromProgressRatio,
   validateBookInput,
 } from '../services/bookDomain';
 import {
@@ -31,18 +36,25 @@ export interface BookEditorViewProps {
   allBooks: readonly Book[];
   onSelectBookId: (bookId: string | null) => void;
   onSave: (draft: BookDraft) => Promise<Book>;
-  onQuickSetPage: (bookId: string, nextPage: number) => Promise<void>;
+  onQuickSetPage: (bookId: string, nextPage: number, methodId?: string) => Promise<void>;
   onDelete: (bookId: string) => Promise<void>;
   onExportMarkdown: (book: Book) => void;
+}
+
+interface ReadingMethodFormItem {
+  id: string;
+  format: BookFormat;
+  label: string;
+  totalPages: string;
+  currentPage: string;
 }
 
 interface FormState {
   title: string;
   author: string;
-  totalPages: string;
-  currentPage: string;
   status: BookStatus;
-  format: BookFormat;
+  readingMethods: ReadingMethodFormItem[];
+  progressRatio: number;
   rating: string;
   startDate: string;
   endDate: string;
@@ -56,10 +68,17 @@ function bookToFormState(book: Book | null): FormState {
     return {
       title: '',
       author: '',
-      totalPages: '300',
-      currentPage: '0',
       status: 'WANT_TO_READ',
-      format: 'KINDLE',
+      readingMethods: [
+        {
+          id: 'primary',
+          format: 'KINDLE',
+          label: '',
+          totalPages: '300',
+          currentPage: '0',
+        },
+      ],
+      progressRatio: 0,
       rating: '',
       startDate: '',
       endDate: '',
@@ -69,13 +88,19 @@ function bookToFormState(book: Book | null): FormState {
     };
   }
 
+  const methods = getBookReadingMethods(book);
   return {
     title: book.title,
     author: book.author,
-    totalPages: String(book.totalPages),
-    currentPage: String(book.currentPage),
     status: book.status,
-    format: book.format,
+    readingMethods: methods.map((m) => ({
+      id: m.id,
+      format: m.format,
+      label: m.label ?? '',
+      totalPages: String(m.totalPages),
+      currentPage: String(m.currentPage),
+    })),
+    progressRatio: getBookProgressRatio(book),
     rating: book.rating !== undefined ? String(book.rating) : '',
     startDate: book.startDate ?? '',
     endDate: book.endDate ?? '',
@@ -118,6 +143,7 @@ export function BookEditorView({
 
   const [isProcessingCover, setIsProcessingCover] = useState<boolean>(false);
   const [coverFeedback, setCoverFeedback] = useState<string | null>(null);
+  const [activeQuickMethodId, setActiveQuickMethodId] = useState<string>('primary');
 
   useEffect(() => {
     setForm(bookToFormState(book));
@@ -128,18 +154,36 @@ export function BookEditorView({
     setQuoteFormError(null);
     setIsProcessingCover(false);
     setCoverFeedback(null);
+    const methods = book ? getBookReadingMethods(book) : [];
+    setActiveQuickMethodId(methods[0]?.id ?? 'primary');
   }, [book]);
 
   const toDraft = (state: FormState): BookDraft => {
     const ratingVal = state.rating === '' ? undefined : parseIntStrict(state.rating);
+    const parsedMethods: ReadingMethod[] = state.readingMethods.map((m) => ({
+      id: m.id,
+      format: m.format,
+      ...(m.label.trim().length > 0 ? { label: m.label.trim() } : {}),
+      totalPages: parseIntStrict(m.totalPages),
+      currentPage: parseIntStrict(m.currentPage),
+    }));
+    const primary = parsedMethods[0] ?? {
+      id: 'primary',
+      format: 'KINDLE' as BookFormat,
+      totalPages: Number.NaN,
+      currentPage: Number.NaN,
+    };
+
     return {
       id: book?.id,
       title: state.title,
       author: state.author,
-      totalPages: parseIntStrict(state.totalPages),
-      currentPage: parseIntStrict(state.currentPage),
+      totalPages: primary.totalPages,
+      currentPage: primary.currentPage,
       status: state.status,
-      format: state.format,
+      format: primary.format,
+      readingMethods: parsedMethods,
+      progressRatio: state.progressRatio,
       rating: ratingVal,
       startDate: state.startDate,
       endDate: state.endDate,
@@ -173,30 +217,180 @@ export function BookEditorView({
     });
   };
 
-  const totalPagesNum = parseIntStrict(form.totalPages);
-  const currentPageNum = parseIntStrict(form.currentPage);
-  const livePercent = calculateProgressPercent(currentPageNum, totalPagesNum);
+  const maxTotalPagesNum = form.readingMethods.reduce((max, method) => {
+    const total = parseIntStrict(method.totalPages);
+    return Number.isInteger(total) && total > max ? total : max;
+  }, 0);
+  const livePercent = calculateProgressPercentFromRatio(form.progressRatio);
+
+  const savedMethods = book ? getBookReadingMethods(book) : [];
+  const activeSavedMethod =
+    savedMethods.find((m) => m.id === activeQuickMethodId) ?? savedMethods[0];
 
   const handleQuickStep = async (delta: number) => {
-    if (!book) {
+    if (!book || !activeSavedMethod) {
       return;
     }
-    const nextPage = Math.min(book.totalPages, Math.max(0, book.currentPage + delta));
-    if (nextPage === book.currentPage) {
+    const nextPage = Math.min(
+      activeSavedMethod.totalPages,
+      Math.max(0, activeSavedMethod.currentPage + delta),
+    );
+    if (nextPage === activeSavedMethod.currentPage) {
       return;
     }
-    await onQuickSetPage(book.id, nextPage);
+    await onQuickSetPage(book.id, nextPage, activeSavedMethod.id);
   };
 
   const handleMarkFinishedToday = () => {
     const todayIso = new Date().toISOString().slice(0, 10);
     setForm((prev) => ({
       ...prev,
-      currentPage: prev.totalPages,
+      progressRatio: 1,
+      readingMethods: prev.readingMethods.map((m) => ({
+        ...m,
+        currentPage: m.totalPages,
+      })),
       status: 'FINISHED',
       endDate: prev.endDate.trim().length > 0 ? prev.endDate : todayIso,
     }));
+    clearFieldError('readingMethods');
     clearFieldError('currentPage');
+  };
+
+  const handleMethodCurrentPageChange = (methodId: string, rawValue: string) => {
+    setForm((prev) => {
+      const target = prev.readingMethods.find((m) => m.id === methodId);
+      if (!target) {
+        return prev;
+      }
+      const parsedPage = parseIntStrict(rawValue);
+      const parsedTotal = parseIntStrict(target.totalPages);
+
+      if (
+        Number.isInteger(parsedPage) &&
+        Number.isInteger(parsedTotal) &&
+        parsedTotal >= 1 &&
+        parsedPage >= 0 &&
+        parsedPage <= parsedTotal
+      ) {
+        const nextRatio = calculateProgressRatio(parsedPage, parsedTotal);
+        return {
+          ...prev,
+          progressRatio: nextRatio,
+          readingMethods: prev.readingMethods.map((m) => {
+            if (m.id === methodId) {
+              return { ...m, currentPage: rawValue };
+            }
+            const otherTotal = parseIntStrict(m.totalPages);
+            if (Number.isInteger(otherTotal) && otherTotal >= 1) {
+              return {
+                ...m,
+                currentPage: String(pageFromProgressRatio(nextRatio, otherTotal)),
+              };
+            }
+            return m;
+          }),
+        };
+      }
+
+      return {
+        ...prev,
+        readingMethods: prev.readingMethods.map((m) =>
+          m.id === methodId ? { ...m, currentPage: rawValue } : m,
+        ),
+      };
+    });
+    clearFieldError('readingMethods');
+    clearFieldError('currentPage');
+  };
+
+  const handleMethodTotalPagesChange = (methodId: string, rawValue: string) => {
+    setForm((prev) => {
+      const parsedTotal = parseIntStrict(rawValue);
+      const isMulti = prev.readingMethods.length > 1;
+      const updatedMethods = prev.readingMethods.map((m) => {
+        if (m.id !== methodId) {
+          return m;
+        }
+        if (Number.isInteger(parsedTotal) && parsedTotal >= 1 && isMulti) {
+          return {
+            ...m,
+            totalPages: rawValue,
+            currentPage: String(pageFromProgressRatio(prev.progressRatio, parsedTotal)),
+          };
+        }
+        return { ...m, totalPages: rawValue };
+      });
+
+      let nextRatio = prev.progressRatio;
+      if (!isMulti && updatedMethods[0]) {
+        const cur = parseIntStrict(updatedMethods[0].currentPage);
+        if (Number.isInteger(cur) && Number.isInteger(parsedTotal) && parsedTotal >= 1) {
+          nextRatio = calculateProgressRatio(cur, parsedTotal);
+        }
+      }
+
+      return {
+        ...prev,
+        progressRatio: nextRatio,
+        readingMethods: updatedMethods,
+      };
+    });
+    clearFieldError('readingMethods');
+    clearFieldError('totalPages');
+    clearFieldError('currentPage');
+  };
+
+  const handleAddReadingMethod = () => {
+    setForm((prev) => {
+      const usedFormats = new Set(prev.readingMethods.map((m) => m.format));
+      const nextFormat =
+        BOOK_FORMATS.find((fmt) => !usedFormats.has(fmt)) ?? 'OTHER';
+      const baseTotal = parseIntStrict(prev.readingMethods[0]?.totalPages ?? '300');
+      const safeTotal = Number.isInteger(baseTotal) && baseTotal >= 1 ? baseTotal : 300;
+      const syncedCurrent = pageFromProgressRatio(prev.progressRatio, safeTotal);
+
+      return {
+        ...prev,
+        readingMethods: [
+          ...prev.readingMethods,
+          {
+            id: createUuid(),
+            format: nextFormat,
+            label: '',
+            totalPages: String(safeTotal),
+            currentPage: String(syncedCurrent),
+          },
+        ],
+      };
+    });
+    clearFieldError('readingMethods');
+  };
+
+  const handleRemoveReadingMethod = (methodId: string) => {
+    setForm((prev) => {
+      if (prev.readingMethods.length <= 1) {
+        return prev;
+      }
+      return {
+        ...prev,
+        readingMethods: prev.readingMethods.filter((m) => m.id !== methodId),
+      };
+    });
+    clearFieldError('readingMethods');
+  };
+
+  const handleMakePrimaryMethod = (methodId: string) => {
+    setForm((prev) => {
+      const target = prev.readingMethods.find((m) => m.id === methodId);
+      if (!target) {
+        return prev;
+      }
+      return {
+        ...prev,
+        readingMethods: [target, ...prev.readingMethods.filter((m) => m.id !== methodId)],
+      };
+    });
   };
 
   const handleAddQuote = () => {
@@ -213,8 +407,8 @@ export function BookEditorView({
         setQuoteFormError('A página da citação deve ser um inteiro maior ou igual a 1.');
         return;
       }
-      if (Number.isInteger(totalPagesNum) && totalPagesNum >= 1 && pageVal > totalPagesNum) {
-        setQuoteFormError(`A página da citação não pode ultrapassar ${totalPagesNum}.`);
+      if (maxTotalPagesNum >= 1 && pageVal > maxTotalPagesNum) {
+        setQuoteFormError(`A página da citação não pode ultrapassar ${maxTotalPagesNum}.`);
         return;
       }
       parsedPage = pageVal;
@@ -348,14 +542,15 @@ export function BookEditorView({
         )}
       </div>
 
-      {book !== null && (
+      {book !== null && activeSavedMethod && (
         <section className={styles.quickProgressCard} aria-label="Atualização rápida de progresso">
           <div className={styles.quickHeader}>
             <div>
               <h2 className={styles.quickTitle}>Progresso rápido salvo</h2>
               <p className={styles.quickMeta}>
-                Página {book.currentPage} de {book.totalPages} (
-                {calculateProgressPercent(book.currentPage, book.totalPages)}%)
+                {activeSavedMethod.label || FORMAT_LABELS[activeSavedMethod.format]}: página{' '}
+                {activeSavedMethod.currentPage} de {activeSavedMethod.totalPages} (
+                {calculateProgressPercentFromRatio(getBookProgressRatio(book))}%)
               </p>
             </div>
             <button
@@ -367,10 +562,31 @@ export function BookEditorView({
             </button>
           </div>
 
+          {savedMethods.length > 1 && (
+            <div className={styles.quickMethodTabs} role="group" aria-label="Escolher dispositivo para atualizar">
+              {savedMethods.map((method) => (
+                <button
+                  key={method.id}
+                  type="button"
+                  aria-pressed={method.id === activeSavedMethod.id}
+                  onClick={() => setActiveQuickMethodId(method.id)}
+                  className={
+                    method.id === activeSavedMethod.id
+                      ? styles.quickMethodTabActive
+                      : styles.quickMethodTab
+                  }
+                >
+                  {method.label || FORMAT_LABELS[method.format]} · {method.currentPage}/
+                  {method.totalPages}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className={styles.stepButtons}>
             <button
               type="button"
-              disabled={book.currentPage <= 0}
+              disabled={activeSavedMethod.currentPage <= 0}
               onClick={() => void handleQuickStep(-10)}
               className={styles.stepBtn}
             >
@@ -378,7 +594,7 @@ export function BookEditorView({
             </button>
             <button
               type="button"
-              disabled={book.currentPage <= 0}
+              disabled={activeSavedMethod.currentPage <= 0}
               onClick={() => void handleQuickStep(-1)}
               className={styles.stepBtn}
             >
@@ -386,7 +602,7 @@ export function BookEditorView({
             </button>
             <button
               type="button"
-              disabled={book.currentPage >= book.totalPages}
+              disabled={activeSavedMethod.currentPage >= activeSavedMethod.totalPages}
               onClick={() => void handleQuickStep(1)}
               className={styles.stepBtn}
             >
@@ -394,7 +610,7 @@ export function BookEditorView({
             </button>
             <button
               type="button"
-              disabled={book.currentPage >= book.totalPages}
+              disabled={activeSavedMethod.currentPage >= activeSavedMethod.totalPages}
               onClick={() => void handleQuickStep(10)}
               className={styles.stepBtn}
             >
@@ -402,7 +618,7 @@ export function BookEditorView({
             </button>
             <button
               type="button"
-              disabled={book.currentPage >= book.totalPages}
+              disabled={activeSavedMethod.currentPage >= activeSavedMethod.totalPages}
               onClick={() => void handleQuickStep(25)}
               className={styles.stepBtn}
             >
@@ -511,23 +727,25 @@ export function BookEditorView({
             </div>
 
             <div className={styles.field}>
-              <label htmlFor={`${baseId}-format`} className={styles.label}>
-                Dispositivo / Formato
+              <label htmlFor={`${baseId}-rating`} className={styles.label}>
+                Nota (1 a 5)
               </label>
               <select
-                id={`${baseId}-format`}
-                name="format"
-                value={form.format}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, format: e.target.value as BookFormat }))
-                }
+                id={`${baseId}-rating`}
+                name="rating"
+                value={form.rating}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, rating: e.target.value }));
+                  clearFieldError('rating');
+                }}
                 className={styles.selectControl}
               >
-                {BOOK_FORMATS.map((fmt) => (
-                  <option key={fmt} value={fmt}>
-                    {FORMAT_LABELS[fmt]}
-                  </option>
-                ))}
+                <option value="">Sem avaliação</option>
+                <option value="5">★★★★★ (5 — Favorito)</option>
+                <option value="4">★★★★☆ (4 — Muito bom)</option>
+                <option value="3">★★★☆☆ (3 — Bom)</option>
+                <option value="2">★★☆☆☆ (2 — Regular)</option>
+                <option value="1">★☆☆☆☆ (1 — Fraco)</option>
               </select>
             </div>
           </div>
@@ -626,88 +844,144 @@ export function BookEditorView({
         </fieldset>
 
         <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>Páginas, datas e nota ({livePercent}%)</legend>
+          <div className={styles.methodsHeader}>
+            <legend className={styles.legend}>
+              Métodos de leitura e sincronização de páginas ({livePercent}%)
+            </legend>
+            <button
+              type="button"
+              onClick={handleAddReadingMethod}
+              className={styles.addMethodBtn}
+            >
+              + Adicionar dispositivo/método
+            </button>
+          </div>
 
-          <div className={styles.threeCols}>
-            <div className={styles.field}>
-              <label htmlFor={`${baseId}-currentPage`} className={styles.label}>
-                Página atual <span aria-hidden="true">*</span>
-              </label>
-              <input
-                id={`${baseId}-currentPage`}
-                name="currentPage"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                required
-                value={form.currentPage}
-                onChange={(e) => {
-                  setForm((prev) => ({ ...prev, currentPage: e.target.value }));
-                  clearFieldError('currentPage');
-                }}
-                onBlur={() => handleFieldBlur('currentPage')}
-                aria-invalid={Boolean(errors.currentPage)}
-                aria-describedby={errors.currentPage ? `${baseId}-currentPage-err` : undefined}
-                className={styles.input}
-              />
-              {errors.currentPage && (
-                <span id={`${baseId}-currentPage-err`} className={styles.errorText}>
-                  {errors.currentPage}
-                </span>
-              )}
-            </div>
+          <p className={styles.hint}>
+            Informe o total de páginas em cada dispositivo onde você lê este livro. Ao atualizar a
+            página em qualquer um deles, os demais são recalculados automaticamente pela
+            porcentagem de leitura.
+          </p>
 
-            <div className={styles.field}>
-              <label htmlFor={`${baseId}-totalPages`} className={styles.label}>
-                Total de páginas <span aria-hidden="true">*</span>
-              </label>
-              <input
-                id={`${baseId}-totalPages`}
-                name="totalPages"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                required
-                value={form.totalPages}
-                onChange={(e) => {
-                  setForm((prev) => ({ ...prev, totalPages: e.target.value }));
-                  clearFieldError('totalPages');
-                  clearFieldError('currentPage');
-                }}
-                onBlur={() => handleFieldBlur('totalPages')}
-                aria-invalid={Boolean(errors.totalPages)}
-                aria-describedby={errors.totalPages ? `${baseId}-totalPages-err` : undefined}
-                className={styles.input}
-              />
-              {errors.totalPages && (
-                <span id={`${baseId}-totalPages-err`} className={styles.errorText}>
-                  {errors.totalPages}
-                </span>
-              )}
-            </div>
+          {errors.readingMethods && (
+            <span className={styles.errorText}>{errors.readingMethods}</span>
+          )}
 
-            <div className={styles.field}>
-              <label htmlFor={`${baseId}-rating`} className={styles.label}>
-                Nota (1 a 5)
-              </label>
-              <select
-                id={`${baseId}-rating`}
-                name="rating"
-                value={form.rating}
-                onChange={(e) => {
-                  setForm((prev) => ({ ...prev, rating: e.target.value }));
-                  clearFieldError('rating');
-                }}
-                className={styles.selectControl}
-              >
-                <option value="">Sem avaliação</option>
-                <option value="5">★★★★★ (5 — Favorito)</option>
-                <option value="4">★★★★☆ (4 — Muito bom)</option>
-                <option value="3">★★★☆☆ (3 — Bom)</option>
-                <option value="2">★★☆☆☆ (2 — Regular)</option>
-                <option value="1">★☆☆☆☆ (1 — Fraco)</option>
-              </select>
-            </div>
+          <div className={styles.methodsList}>
+            {form.readingMethods.map((method, index) => (
+              <div key={method.id} className={styles.methodCard}>
+                <div className={styles.methodCardHeader}>
+                  <span className={styles.methodBadge}>
+                    {index === 0 ? 'Principal' : `Método #${index + 1}`} ·{' '}
+                    {method.label.trim() || FORMAT_LABELS[method.format]}
+                  </span>
+                  {index > 0 && (
+                    <div className={styles.methodCardActions}>
+                      <button
+                        type="button"
+                        onClick={() => handleMakePrimaryMethod(method.id)}
+                        className={styles.methodActionBtn}
+                      >
+                        Tornar principal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveReadingMethod(method.id)}
+                        className={styles.removeQuoteBtn}
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className={styles.methodGrid}>
+                  <div className={styles.field}>
+                    <label htmlFor={`${baseId}-m-fmt-${method.id}`} className={styles.label}>
+                      Formato
+                    </label>
+                    <select
+                      id={`${baseId}-m-fmt-${method.id}`}
+                      value={method.format}
+                      onChange={(e) => {
+                        const nextFmt = e.target.value as BookFormat;
+                        setForm((prev) => ({
+                          ...prev,
+                          readingMethods: prev.readingMethods.map((m) =>
+                            m.id === method.id ? { ...m, format: nextFmt } : m,
+                          ),
+                        }));
+                      }}
+                      className={styles.selectControl}
+                    >
+                      {BOOK_FORMATS.map((fmt) => (
+                        <option key={fmt} value={fmt}>
+                          {FORMAT_LABELS[fmt]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className={styles.field}>
+                    <label htmlFor={`${baseId}-m-lbl-${method.id}`} className={styles.label}>
+                      Rótulo (opcional)
+                    </label>
+                    <input
+                      id={`${baseId}-m-lbl-${method.id}`}
+                      type="text"
+                      value={method.label}
+                      onChange={(e) => {
+                        const nextLabel = e.target.value;
+                        setForm((prev) => ({
+                          ...prev,
+                          readingMethods: prev.readingMethods.map((m) =>
+                            m.id === method.id ? { ...m, label: nextLabel } : m,
+                          ),
+                        }));
+                      }}
+                      placeholder="Ex.: Paperwhite, Edição bolso"
+                      className={styles.input}
+                    />
+                  </div>
+
+                  <div className={styles.field}>
+                    <label htmlFor={`${baseId}-m-cur-${method.id}`} className={styles.label}>
+                      Página atual <span aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${baseId}-m-cur-${method.id}`}
+                      name={index === 0 ? 'currentPage' : undefined}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      required
+                      value={method.currentPage}
+                      onChange={(e) => handleMethodCurrentPageChange(method.id, e.target.value)}
+                      onBlur={() => handleFieldBlur('readingMethods')}
+                      className={styles.input}
+                    />
+                  </div>
+
+                  <div className={styles.field}>
+                    <label htmlFor={`${baseId}-m-tot-${method.id}`} className={styles.label}>
+                      Total de páginas <span aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={`${baseId}-m-tot-${method.id}`}
+                      name={index === 0 ? 'totalPages' : undefined}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      required
+                      value={method.totalPages}
+                      onChange={(e) => handleMethodTotalPagesChange(method.id, e.target.value)}
+                      onBlur={() => handleFieldBlur('readingMethods')}
+                      className={styles.input}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className={styles.twoCols}>
