@@ -1,41 +1,61 @@
 # Folio Log
 
-PWA (**Progressive Web App**) **Local-First** escrito em TypeScript estrito para registro pessoal de leituras, resenhas em Markdown e citações favoritas — projetado para uso diário fluido e offline tanto no **Android** quanto no **Windows**.
+Aplicativo **Local-First** multiplataforma (**Web/PWA**, **Windows Desktop** e **Android** para celular e tablet via **Tauri v2**) escrito em **TypeScript estrito** para registro pessoal de leituras, sincronização proporcional de páginas entre dispositivos, resenhas em Markdown, citações favoritas e sincronização automática na nuvem via **Google Drive**.
 
 ---
 
 ## Problema Resolvido
 
-Quem lê em múltiplos suportes — como **Kindle**, e-readers portáteis dedicados (**Xteink**) e **livros físicos** — costuma sofrer com a fragmentação de progresso, notas e trechos grifados. Ao mesmo tempo, plataformas sociais de leitura exigem conta online permanente, conexão ativa e dificultam a extração limpa das próprias anotações para ferramentas de gestão de conhecimento pessoal (**Obsidian** / arquivos Markdown locais).
+Quem lê em múltiplos suportes — como **Kindle**, e-readers portáteis (**Xteink**) e **livros físicos** — costuma sofrer com a fragmentação de progresso (o mesmo livro tem contagens de páginas diferentes em cada formato), anotações espalhadas e dificuldade para exportar trechos limpos para o **Obsidian**. Ao mesmo tempo, plataformas sociais de leitura exigem conta online permanente e não oferecem propriedade real dos dados.
 
-O **Folio Log** resolve essa lacuna mantendo um catálogo pessoal rápido, privado, instalável e 100% funcional offline, com exportação direta para `.md` (com frontmatter YAML padronizado) e backups completos portáteis em `.json`.
+O **Folio Log** resolve essa lacuna combinando:
+- **Experiência 100% offline-first** (IndexedDB local instantâneo);
+- **Leitura simultânea multimétodo** com cálculo automático da página equivalente em cada dispositivo;
+- **Sincronização multidispositivo gratuita na nuvem** usando o próprio Google Drive do usuário (sem backend pago);
+- **Exportação direta para Obsidian** (`.md` com frontmatter YAML limpo) e **importação de destaques** (`My Clippings.txt` e Markdown).
+
+---
+
+## Principais Funcionalidades (v1.1.0)
+
+- **Leitura multimétodo com sincronização de páginas:** vincule 2 ou mais dispositivos/edições ao mesmo livro (ex.: *Xteink 336 pág.* + *Físico 288 pág.* + *Kindle 310 pág.*). Ao atualizar a página em qualquer um deles, o app recalcula automaticamente a página equivalente nos demais usando um `progressRatio` de alta precisão (`0..1`).
+- **Sincronização automática na nuvem (Google Drive):** mantém PC, celular e tablet sincronizados via pasta privada `appDataFolder`, com login **OAuth 2.0 + PKCE** nativo, `refresh_token` persistente, auto-sync com *debounce* e propagação de exclusões via *tombstones* (`deletedAt`).
+- **8 temas editoriais (Claro e Escuro):** suporte a modo **Sistema**, **Claro** e **Escuro** com 4 paletas cuidadosamente calibradas em cada modo:
+  - *Escuro:* Editorial Noturno, Sépia Noturno, Bosque Profundo e Ametista.
+  - *Claro:* Papel Editorial, Pergaminho, Folha de Sálvia e Névoa Lavanda.
+- **Capas offline e Markdown seguro:** compressão automática de capas para armazenamento offline, editor/preview de resenhas em Markdown (sem `dangerouslySetInnerHTML`) e exportação `.md` com frontmatter YAML compatível com Obsidian Properties.
+- **Importador de destaques:** leitura automática de `My Clippings.txt` (Kindle/e-readers) e notas Markdown com deduplicação por trecho.
+- **Multiplataforma real:** instalável como **PWA**, executável nativo **Windows** (`.exe`/`.msi`) e **APK Android** com tela cheia imersiva, ícones adaptativos, exportação via **Web Share API** e layout responsivo para celular e tablet (retrato e paisagem).
 
 ---
 
 ## Decisões de Arquitetura
 
-### 1. Abordagem Local-First (Zero Backend Pago)
-- **Propriedade dos dados e privacidade:** todos os registros permanecem no dispositivo da pessoa usuária, sem necessidade de autenticação, APIs externas ou custos recorrentes de infraestrutura.
-- **Latência zero:** listagens, filtros e atualizações de página respondem instantaneamente, independentemente da qualidade da rede móvel.
+### 1. Local-First + Nuvem Zero-Backend (Google Drive)
+- **IndexedDB como fonte imediata:** toda leitura, filtro ou atualização de página ocorre localmente com latência zero, mesmo sem internet.
+- **Motor de merge bidirecional (`syncMergeService.ts`):** mescla snapshots locais e remotos por livro usando *Last-Write-Wins* (`updatedAt`) combinado com exclusão lógica (*tombstones* `deletedAt`), evitando que livros apagados em um aparelho reapareçam vindos de outro.
+- **OAuth 2.0 + PKCE nativo sem bloqueio de WebView:** no Desktop (Windows) e no Android (Tauri v2), um servidor local efêmero em Rust (`TcpListener` em `127.0.0.1:0`) recebe o retorno do navegador do sistema (Edge/Chrome), evitando o bloqueio `disallowed_useragent` de WebViews e obtendo `refresh_token` sem necessidade de servidor intermediário.
 
-### 2. Persistência com IndexedDB + Dexie.js
-- Diferente do `localStorage` (síncrono, bloqueante e limitado a poucos megabytes de strings), o **IndexedDB** oferece armazenamento assíncrono estruturado, suporte a transações atômicas e índices secundários (`status`, `format`, `updatedAt`).
-- O **Dexie.js** encapsula a API nativa de baixo nível com tipagem forte (`EntityTable<Book, 'id'>`) e consultas reativas (`liveQuery`), mantendo a interface React sincronizada automaticamente após cada escrita ou importação.
+### 2. Persistência com IndexedDB + Dexie.js (Migração v1 → v2)
+- O **Dexie.js** encapsula o IndexedDB com tipagem estrita (`EntityTable<Book, 'id'>`), transações atômicas e consultas reativas (`liveQuery`).
+- A versão 2 do schema realiza migração automática (`.upgrade()`) de livros antigos para o modelo multimétodo (`readingMethods` + `progressRatio`), mantendo retrocompatibilidade total com backups JSON `version: 1` e `version: 2`.
 
-### 3. PWA Instalável e Offline-First (`vite-plugin-pwa`)
-- O build gera automaticamente o `manifest.webmanifest` (com ícones dedicados e `maskable` para Android e desktop) e um **Service Worker** (Workbox) que faz o precache dos bundles JS, CSS, HTML e ícones.
-- Após o primeiro acesso no Chrome ou Edge (Windows/Android), o aplicativo pode ser instalado na tela inicial/barra de tarefas e aberto integralmente sem conexão à internet.
+### 3. Sistema de Temas Moderno (Sem FOUC)
+- Baseado em `color-scheme`, função CSS `light-dark()` (com fallback para `prefers-color-scheme`), tokens semânticos em `@layer theme` e script inline síncrono em `index.html` para aplicar modo e paleta antes do primeiro *paint*, sincronizando alterações entre abas via evento `storage`.
 
 ### 4. Separação de Camadas e TypeScript `strict: true` (Sem `any`)
 ```text
 src/
-├── types/        # Contratos de domínio, unions literais e metadados de rótulos
-├── services/     # Regras puras (progresso, validação, filtro, YAML/Markdown, backup JSON) + testes Vitest
-├── db/           # Instância Dexie, transações IndexedDB e dados de exemplo
-├── components/   # Componentes React + CSS Modules (Estante, Editor, Backup, Dialog nativo, Preview MD)
-└── styles/       # Design tokens em dark mode sóbrio e camadas CSS (@layer)
+├── types/        # Contratos de domínio (Book, ReadingMethod, envelopes de backup/sync)
+├── services/     # Regras puras (domínio, sync multimétodo, merge bidirecional, Google Drive OAuth, temas, Markdown, clippings) + testes Vitest
+├── db/           # Instância Dexie (v1/v2), repositório transacional e dados de exemplo
+├── components/   # Componentes React + CSS Modules (Estante, Editor, Backup, GoogleDriveSyncCard, ThemeSwitcher, Dialog nativo)
+└── styles/       # Design tokens (8 paletas claro/escuro) e camadas CSS (@layer)
+
+src-tauri/
+├── src/lib.rs    # Entry point Desktop/Mobile + comandos Rust de OAuth loopback (TcpListener)
+└── gen/android/  # Projeto Android (Tauri v2), tela cheia imersiva e ponte Kotlin para navegador externo
 ```
-As regras críticas de domínio vivem em funções puras em `src/services/`, desacopladas do React e do IndexedDB, o que permite testes unitários rápidos e determinísticos no **Vitest**.
 
 ---
 
@@ -47,7 +67,7 @@ Pré-requisito: **Node.js 20+** e **npm**.
 # 1. Instalar dependências
 npm install
 
-# 2. Iniciar servidor de desenvolvimento
+# 2. Iniciar servidor de desenvolvimento web
 npm run dev
 
 # 3. Gerar build de produção (inclui checagem tsc -b + Service Worker PWA)
@@ -57,9 +77,9 @@ npm run build
 npm run preview
 ```
 
-### Versão Desktop no Windows (Tauri / `.exe`)
+### Versão Desktop no Windows (Tauri v2 / `.exe` e `.msi`)
 
-Pré-requisitos (além do Node.js): **Rust** (`rustup`), **Microsoft C++ Build Tools** (Visual Studio Build Tools com carga "Desktop development with C++") e **WebView2** (já presente no Windows 10/11).
+Pré-requisitos: **Rust** (`rustup`), **Microsoft C++ Build Tools** (Visual Studio Build Tools com carga "Desktop development with C++") e **WebView2**.
 
 ```powershell
 # Rodar em janela desktop durante desenvolvimento
@@ -69,18 +89,45 @@ npm run desktop:dev
 npm run desktop:build
 ```
 
-Saída gerada após o build:
-- Executável direto: `src-tauri/target/release/folio-log.exe`
-- Instaladores: `src-tauri/target/release/bundle/nsis/` e `src-tauri/target/release/bundle/msi/`
+Saída gerada em:
+- `src-tauri/target/release/folio-log.exe`
+- `src-tauri/target/release/bundle/nsis/` e `src-tauri/target/release/bundle/msi/`
 
-> **Nota:** o IndexedDB do app desktop é separado do navegador. Use **Backup & Obsidian → Baixar backup `.json`** para migrar seus livros.
+### Versão Android (Celular e Tablet via Tauri v2)
+
+Pré-requisitos: **Android SDK** (`platform-tools`, `platforms;android-35`, `build-tools;35.0.0`), **NDK**, variáveis `ANDROID_HOME` / `NDK_HOME` configuradas e targets Rust para Android:
+
+```powershell
+# Instalar targets Rust para Android (apenas 1 vez)
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+
+# Rodar direto no aparelho conectado via USB
+npm run android:dev
+
+# Gerar APK assinável de teste pronto para instalação em celular/tablet
+npx tauri android build --apk --debug
+
+# Ou gerar APK de release
+npm run android:build
+```
+
+### Sincronização com Google Drive (Opcional)
+
+Você pode colar seu **Client ID** e **Client Secret** (tipo *Aplicativo para computador* do Google Cloud Console, com **Google Drive API** ativada) diretamente na aba **Backup & Obsidian → Biblioteca na Nuvem**, ou pré-configurar via `.env` antes do build:
+
+```env
+VITE_GOOGLE_CLIENT_ID=seu-client-id.apps.googleusercontent.com
+VITE_GOOGLE_CLIENT_SECRET=seu-client-secret
+```
+
+*(O arquivo `.env` está protegido no `.gitignore` para nunca expor credenciais no repositório.)*
 
 ---
 
-## Como Rodar os Testes e Checagem de Tipos
+## Testes Unitários e Qualidade
 
 ```bash
-# Executar suíte unitária completa (Vitest)
+# Executar suíte unitária completa (Vitest — 23 testes)
 npm test
 
 # Executar testes em modo observação (watch)
@@ -90,25 +137,14 @@ npm run test:watch
 npm run typecheck
 ```
 
-Os testes unitários em `src/services/bookDomain.test.ts` e `src/services/clippingsService.test.ts` cobrem:
-- Cálculo e proteção de limites da porcentagem de progresso (`calculateProgressPercent`);
-- Validação de invariantes de domínio (`currentPage <= totalPages`, obrigatoriedade de título/autoria, nota entre 1 e 5, coerência cronológica entre `startDate` e `endDate` e limite de página nas citações);
-- Geração de arquivos Markdown com frontmatter YAML limpo e omissão segura de campos opcionais ausentes para o Obsidian (`generateBookMarkdown` e `toMarkdownFilename`);
-- Filtragem textual insensível a acentos e validação estrita de pacotes de backup `.json`;
-- Detecção automática, parsing multi-livro e deduplicação de destaques (`My Clippings.txt` delimitado por `==========` e exportações Markdown com `### Page N @ data` e notas após `---`).
+Os testes em `src/services/bookDomain.test.ts` e `src/services/clippingsService.test.ts` cobrem:
+- Cálculo de progresso, validação estrita de invariantes e filtragem sem acentos (incluindo formatos secundários);
+- Sincronização proporcional de páginas entre múltiplos dispositivos (`syncReadingMethodsFromMethod` e `syncReadingMethodsFromRatio`);
+- Motor de merge bidirecional da nuvem com resolução *Last-Write-Wins* e propagação de exclusões (`mergeLibrarySnapshots`);
+- Validação de temas claro/escuro (`themeService`), capas offline/HTTPS (`coverImageService`), backups JSON v1/v2 e exportação Markdown para Obsidian;
+- Parsing multi-livro e deduplicação de destaques (`My Clippings.txt` e Markdown).
 
 ### Integração Contínua (GitHub Actions)
 
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml): executa `npm ci`, `npm run typecheck`, `npm test` e `npm run build` a cada `push` ou `pull_request` na branch `main`.
 - [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml): gera automaticamente os instaladores Windows (`.exe` NSIS e `.msi` via Tauri) em rascunho de Release ao enviar uma tag `v*` (ou disparo manual via `workflow_dispatch`).
-
----
-
-## Revisão Técnica / Próximos Passos
-
-> **Nota de Revisão Manual:** A base de código foi revisada manualmente para garantir ausência total de `any` sob `strict: true`, validação consistente das invariantes (`currentPage <= totalPages`) nas três fronteiras de entrada (formulário, atualização rápida no banco e importação de JSON), escape seguro de strings no frontmatter YAML (evitando quebra por dois-pontos ou aspas em títulos) e renderização segura de Markdown via árvore React (sem `dangerouslySetInnerHTML`, prevenindo XSS ao importar backups externos).
-
-**Próximos passos planejados para evoluções futuras:**
-1. **Tags personalizadas por livro:** permitir categorização livre (ex.: `ficcao-cientifica`, `arquitetura-software`) refletida diretamente na lista `tags` do frontmatter YAML exportado ao Obsidian.
-2. **Integração opcional com File System Access API (Desktop):** salvar notas `.md` diretamente em uma pasta do cofre Obsidian no Windows sem passar pela pasta de Downloads.
-3. **Estatísticas de ritmo de leitura:** histórico opcional de sessões para estimar páginas por dia e previsão de término.
