@@ -1,8 +1,12 @@
 [package]
 name = "folio-log"
-version = "1.0.0"
+version = "1.1.0"
 description = "PWA Local-First para registro pessoal de leituras, resenhas e citações."
 edition = "2021"
+
+[lib]
+name = "folio_log_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
