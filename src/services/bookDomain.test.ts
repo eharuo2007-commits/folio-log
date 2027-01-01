@@ -4,8 +4,18 @@ import {
   buildBookEntity,
   calculateProgressPercent,
   filterBooks,
+  getBookReadingMethods,
+  syncReadingMethodsFromMethod,
+  syncReadingMethodsFromRatio,
   validateBookInput,
 } from './bookDomain';
+import {
+  DARK_THEME_LIST,
+  LIGHT_THEME_LIST,
+  getThemeColorHex,
+  resolveColorMode,
+} from './themeService';
+import { mergeLibrarySnapshots } from './syncMergeService';
 import { generateBookMarkdown, toMarkdownFilename } from './markdownExport';
 import { parseAndValidateLibraryBackup, serializeLibraryBackup } from './backupService';
 import { isValidCoverImageValue, MAX_COVER_DATA_URL_LENGTH } from './coverImageService';
@@ -284,5 +294,141 @@ describe('coverImageService & integração', () => {
     const mdWithDataUrl = generateBookMarkdown(bookWithDataUrl);
     expect(mdWithDataUrl).not.toContain('cover:');
     expect(mdWithDataUrl).not.toContain('data:image/');
+  });
+});
+
+describe('leitura multimétodo e sincronização de páginas', () => {
+  it('sincroniza páginas proporcionalmente entre 3 dispositivos ao atualizar qualquer método', () => {
+    const methods = [
+      { id: 'm-fisico', format: 'PHYSICAL' as const, label: 'Capa dura', totalPages: 400, currentPage: 0 },
+      { id: 'm-kindle', format: 'KINDLE' as const, totalPages: 300, currentPage: 0 },
+      { id: 'm-xteink', format: 'XTEINK' as const, totalPages: 500, currentPage: 0 },
+    ];
+
+    const syncedFromPhysical = syncReadingMethodsFromMethod(methods, 'm-fisico', 200);
+    expect(syncedFromPhysical.progressRatio).toBeCloseTo(0.5, 5);
+    expect(syncedFromPhysical.readingMethods.map((m) => m.currentPage)).toEqual([200, 150, 250]);
+
+    const syncedFromKindle = syncReadingMethodsFromMethod(
+      syncedFromPhysical.readingMethods,
+      'm-kindle',
+      225,
+    );
+    expect(syncedFromKindle.progressRatio).toBeCloseTo(0.75, 5);
+    expect(syncedFromKindle.readingMethods.map((m) => m.currentPage)).toEqual([300, 225, 375]);
+  });
+
+  it('sincroniza métodos a partir de progressRatio e permite filtrar por formato secundário', () => {
+    const methods = syncReadingMethodsFromRatio(
+      [
+        { id: 'm1', format: 'KINDLE', totalPages: 320, currentPage: 0 },
+        { id: 'm2', format: 'PHYSICAL', totalPages: 280, currentPage: 0 },
+      ],
+      0.25,
+    );
+    expect(methods.map((m) => m.currentPage)).toEqual([80, 70]);
+
+    const multiBook = buildBookEntity(
+      {
+        ...baseValidDraft,
+        format: 'KINDLE',
+        totalPages: 320,
+        currentPage: 80,
+        readingMethods: methods,
+        progressRatio: 0.25,
+        quotes: [{ id: 'q-ok', text: 'Trecho válido', page: 310 }],
+      },
+      '2026-12-30T18:00:00.000Z',
+    );
+
+    expect(filterBooks([multiBook], { query: '', status: 'ALL', format: 'PHYSICAL' })).toHaveLength(1);
+    expect(filterBooks([multiBook], { query: '', status: 'ALL', format: 'KINDLE' })).toHaveLength(1);
+    expect(filterBooks([multiBook], { query: '', status: 'ALL', format: 'XTEINK' })).toHaveLength(0);
+
+    const backupJson = serializeLibraryBackup([multiBook]);
+    const parsed = parseAndValidateLibraryBackup(backupJson);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(getBookReadingMethods(parsed.books[0])).toHaveLength(2);
+      expect(parsed.books[0].progressRatio).toBeCloseTo(0.25, 5);
+    }
+
+    const md = generateBookMarkdown(multiBook);
+    expect(md).toContain('Dispositivos sincronizados');
+    expect(md).toContain('format/kindle');
+    expect(md).toContain('format/physical');
+  });
+
+  it('rejeita método inválido na validação', () => {
+    const invalid = validateBookInput({
+      ...baseValidDraft,
+      readingMethods: [
+        { id: 'm1', format: 'KINDLE', totalPages: 200, currentPage: 250 },
+      ],
+    });
+    expect(invalid.valid).toBe(false);
+    expect(invalid.errors.readingMethods).toBeDefined();
+  });
+});
+
+describe('themeService (4 temas claros + 4 temas escuros)', () => {
+  it('disponibiliza exatamente 4 temas em cada modo e resolve o esquema corretamente', () => {
+    expect(DARK_THEME_LIST).toHaveLength(4);
+    expect(LIGHT_THEME_LIST).toHaveLength(4);
+
+    expect(resolveColorMode('system', 'dark')).toBe('dark');
+    expect(resolveColorMode('system', 'light')).toBe('light');
+    expect(resolveColorMode('light', 'dark')).toBe('light');
+    expect(resolveColorMode('dark', 'light')).toBe('dark');
+
+    expect(getThemeColorHex('dark', 'sepia-night', 'paper')).toBe('#16120f');
+    expect(getThemeColorHex('light', 'editorial', 'parchment')).toBe('#f6f1e7');
+  });
+});
+
+describe('syncMergeService (merge bidirecional e tombstones)', () => {
+  it('mescla livros locais e remotos por updatedAt e propaga exclusões (deletedAt)', () => {
+    const localOnly = buildBookEntity(
+      { ...baseValidDraft, id: 'book-local', title: 'Só no PC' },
+      '2026-12-30T10:00:00.000Z',
+    );
+    const remoteOnly = buildBookEntity(
+      { ...baseValidDraft, id: 'book-remote', title: 'Só no Celular' },
+      '2026-12-30T11:00:00.000Z',
+    );
+    const localOlder = buildBookEntity(
+      { ...baseValidDraft, id: 'book-shared', currentPage: 100 },
+      '2026-12-30T09:00:00.000Z',
+    );
+    const remoteNewer = buildBookEntity(
+      { ...baseValidDraft, id: 'book-shared', currentPage: 220 },
+      '2026-12-30T12:00:00.000Z',
+    );
+    const localActive = buildBookEntity(
+      { ...baseValidDraft, id: 'book-deleted', title: 'Apagado no celular' },
+      '2026-12-30T08:00:00.000Z',
+    );
+    const remoteDeleted: Book = {
+      ...localActive,
+      deletedAt: '2026-12-30T13:00:00.000Z',
+      updatedAt: '2026-12-30T13:00:00.000Z',
+    };
+
+    const result = mergeLibrarySnapshots(
+      [localOnly, localOlder, localActive],
+      [remoteOnly, remoteNewer, remoteDeleted],
+    );
+
+    expect(result.stats.pushedToRemote).toBe(1);
+    expect(result.stats.addedLocally).toBe(1);
+    expect(result.stats.updatedLocally).toBe(1);
+    expect(result.stats.deletedLocally).toBe(1);
+    expect(result.needsRemoteUpload).toBe(true);
+
+    const byId = new Map(result.mergedBooks.map((b) => [b.id, b]));
+    expect(byId.get('book-shared')?.currentPage).toBe(220);
+    expect(byId.get('book-deleted')?.deletedAt).toBe('2026-12-30T13:00:00.000Z');
+    expect(byId.get('book-local')?.title).toBe('Só no PC');
+    expect(byId.get('book-remote')?.title).toBe('Só no Celular');
   });
 });
